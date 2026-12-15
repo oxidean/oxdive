@@ -52,6 +52,10 @@ seam for executor, gate, and provider-loop tests; never in release builds.
   traits can't express it; the event stream can.
 - `act(batch)` matches the provider's native emission unit and halves
   round-trips vs per-action calls.
+
+Amended 2026-12-15 (WI-0006): `Prompt` gains `results:
+Option<Vec<TurnResult>>` — the channel executed outcomes re-enter the
+conversation through. See `results-channel.md`.
 - `capabilities()` is the honest-degradation mechanism: Wayland will
   report partial support at runtime rather than fail mysteriously.
 
