@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "WI-0013",
+  "title": "GUI-model adapter (UI-TARS-2, OpenCUA)",
+  "state": "intake",
+  "profile": "normal",
+  "current_stage": "intake",
+  "created_at": "2026-12-15T15:22:14Z"
+}

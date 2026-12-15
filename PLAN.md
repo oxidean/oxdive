@@ -84,6 +84,8 @@ Go 1.26+, `CGO_ENABLED=0` targets wherever backend libs allow (robotgo tag-selec
 
 Bootstrap: `git init` → `ox-agent init --integrate` → commit scaffold → seed `context/` (research digests → `context/`, this plan → `context/project.yaml` summary) → `ox-agent context index`. WIs then ride discover→brainstorm→specify→plan→implement→verify→ship.
 
+Filed as `WI-0001`…`WI-0015` (same order as below).
+
 | WI | Title | Depends on | Notes |
 |---|---|---|---|
 | WI-1 | Foundations: module layout, CI, lint, canonical action schema, Computer+Provider ifaces, fake computer for tests | — | ADRs land here: action protocol, provider SPI, per-OS strategy |
