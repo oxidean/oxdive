@@ -5,8 +5,6 @@
 //! transcript onto `transcript_tx` — the bar polls that receiver
 //! (same pattern as `done_rx`).
 
-use std::sync::mpsc as std_mpsc;
-
 use tokio::sync::mpsc;
 
 use super::capture::CaptureHandle;
@@ -21,14 +19,16 @@ const PCM_CAP: usize = 256;
 /// One toggle-gated voice pipeline. `None`-safe: constructed only when
 /// `voice.enabled`; stop() joins the thread.
 pub struct VoiceController {
-    mic_tx: std_mpsc::Sender<MicEvent>,
+    mic_tx: mpsc::Sender<MicEvent>,
     join: Option<std::thread::JoinHandle<()>>,
     /// Pcm frames while capture is open — held by the test seam too.
     /// Feeds the engine while the gate is open — the real capture
     /// stream or a test's scripted sender.
     pub pcm_tx: mpsc::Sender<Vec<f32>>,
     transcript_rx: Option<mpsc::Receiver<Transcript>>,
-    _capture: Option<CaptureHandle>,
+    /// The stream lives inside the controller thread's loop — the
+    /// field is a marker that the constructor opened the device.
+    _capture: (),
 }
 
 impl VoiceController {
@@ -48,17 +48,17 @@ impl VoiceController {
         pcm_rx: mpsc::Receiver<Vec<f32>>,
         capture: Option<CaptureHandle>,
     ) -> Self {
-        let (mic_tx, mic_rx) = std_mpsc::channel::<MicEvent>();
+        let (mic_tx, mic_rx) = mpsc::channel::<MicEvent>(8);
         let (transcript_tx, transcript_rx) = mpsc::channel(TRANSCRIPT_CAP);
         let join = std::thread::spawn(move || {
-            controller_loop(engine, mic_rx, pcm_rx, transcript_tx);
+            controller_loop(engine, mic_rx, pcm_rx, transcript_tx, capture);
         });
         Self {
             mic_tx,
             join: Some(join),
             pcm_tx,
             transcript_rx: Some(transcript_rx),
-            _capture: capture,
+            _capture: (),
         }
     }
 
@@ -67,19 +67,25 @@ impl VoiceController {
         self.transcript_rx.take()
     }
 
-    /// `Chord(2)` toggle → Begin/End alternating.
+    /// `Chord(2)` toggle → Begin/End alternating. try_send — the
+    /// caller is the sync UI thread; a full queue means toggles are
+    /// arriving faster than utterances can complete — drop the new
+    /// event (matches the steer queue's drop-new posture).
     pub fn toggle(&self, active: bool) {
-        let _ = self.mic_tx.send(if active {
+        let ev = if active {
             MicEvent::Begin
         } else {
             MicEvent::End
-        });
+        };
+        if self.mic_tx.try_send(ev).is_err() {
+            tracing::warn!("voice toggle dropped (queue full or closed)");
+        }
     }
 
     /// Join the controller thread — run by `Drop` too.
     fn shutdown(&mut self) {
         drop(std::mem::replace(&mut self.pcm_tx, mpsc::channel(1).0));
-        drop(std::mem::replace(&mut self.mic_tx, std_mpsc::channel().0));
+        drop(std::mem::replace(&mut self.mic_tx, mpsc::channel(1).0));
         if let Some(j) = self.join.take() {
             let _ = j.join();
         }
@@ -94,9 +100,10 @@ impl Drop for VoiceController {
 
 fn controller_loop(
     mut engine: Box<dyn SttEngine>,
-    mic_rx: std_mpsc::Receiver<MicEvent>,
+    mut mic_rx: mpsc::Receiver<MicEvent>,
     mut pcm_rx: mpsc::Receiver<Vec<f32>>,
     transcript_tx: mpsc::Sender<Transcript>,
+    capture: Option<CaptureHandle>,
 ) {
     let mut open = false;
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -106,18 +113,31 @@ fn controller_loop(
     rt.block_on(async move {
         loop {
             tokio::select! {
-                ev = async { mic_rx.recv() } => {
+                ev = mic_rx.recv() => {
                     match ev {
-                        Ok(MicEvent::Begin) => open = true,
-                        Ok(MicEvent::End) => {
-                            open = false;
-                            if let Some(t) = engine.finish().await
-                                && transcript_tx.send(t).await.is_err()
-                            {
-                                return;
+                        Some(MicEvent::Begin) => {
+                            // Drain stale frames — anything buffered
+                            // while closed belongs to no utterance.
+                            while pcm_rx.try_recv().is_ok() {}
+                            engine.reset();
+                            open = true;
+                            if let Some(c) = &capture {
+                                c.set_active(true);
                             }
                         }
-                        Err(_) => return, // sender dropped → exit
+                        Some(MicEvent::End) => {
+                            open = false;
+                            if let Some(c) = &capture {
+                                c.set_active(false);
+                            }
+                            // try_send — a parked pump must not hang
+                            // the gate loop (Drop joins this thread
+                            // from the UI).
+                            if let Some(t) = engine.finish().await {
+                                let _ = transcript_tx.try_send(t);
+                            }
+                        }
+                        None => return, // sender dropped → exit
                     }
                 }
                 frame = pcm_rx.recv() => {

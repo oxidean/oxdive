@@ -479,9 +479,10 @@ impl RdevInputEvents {
                 // WI-0012: mic toggle — Ctrl+Alt+V (press toggles;
                 // the tracker is press-only so hold-to-speak would
                 // need release events — voice-pipeline-shape ADR).
+                // Trigger is rdev's normalized name: KeyV → "keyv".
                 Chord {
                     id: 2,
-                    trigger: "v".into(),
+                    trigger: "keyv".into(),
                     modifiers: vec![Modifier::Ctrl, Modifier::Alt],
                     count: 1,
                 },
@@ -605,6 +606,23 @@ mod tests {
         }]);
         assert_eq!(t.feed(&press(Key::Escape)), None);
         assert_eq!(t.feed(&press(Key::Escape)), Some(1));
+    }
+
+    #[test]
+    fn mic_chord_fires_on_ctrl_alt_keyv() {
+        // WI-0012 — rdev normalizes letters to KeyV → "keyv"; the
+        // production spec pins that name (regression: "v" never
+        // matched).
+        assert_eq!(ChordTracker::key_name(&Key::KeyV), "keyv");
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 2,
+            trigger: "keyv".into(),
+            modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+            count: 1,
+        }]);
+        t.feed(&press(Key::ControlLeft));
+        t.feed(&press(Key::Alt));
+        assert_eq!(t.feed(&press(Key::KeyV)), Some(2));
     }
 
     #[test]

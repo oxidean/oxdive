@@ -25,7 +25,17 @@ pub trait SttEngine: Send {
     async fn finish(&mut self) -> Option<Transcript> {
         self.next_transcript().await
     }
+    /// New utterance starting — drop any stale buffered audio from an
+    /// interrupted prior utterance. Default: no buffered state.
+    fn reset(&mut self) {}
 }
+
+/// ~2 minutes of 16kHz mono — an accidentally-held gate can't grow
+/// `buf` without bound.
+const MAX_UTTERANCE_SAMPLES: usize = 16_000 * 120;
+/// STT request timeout — an unparked reqwest would hang the
+/// controller thread (and any Drop joining it).
+const STT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// One buffered utterance → one `POST /audio/transcriptions`.
 pub struct OpenAiStt {
@@ -37,6 +47,8 @@ pub struct OpenAiStt {
     buf: Vec<f32>,
     /// Ready-made transcripts (finished utterance → Final).
     ready: VecDeque<Transcript>,
+    /// Set once `buf` hits the cap — finish() warns it truncated.
+    truncated: bool,
 }
 
 impl OpenAiStt {
@@ -55,6 +67,7 @@ impl OpenAiStt {
             model,
             buf: Vec::new(),
             ready: VecDeque::new(),
+            truncated: false,
         }
     }
 
@@ -92,7 +105,17 @@ impl OpenAiStt {
 #[async_trait]
 impl SttEngine for OpenAiStt {
     fn push(&mut self, pcm: &[f32]) {
-        self.buf.extend_from_slice(pcm);
+        let room = MAX_UTTERANCE_SAMPLES.saturating_sub(self.buf.len());
+        if room == 0 {
+            self.truncated = true;
+            return;
+        }
+        if pcm.len() > room {
+            self.buf.extend_from_slice(&pcm[..room]);
+            self.truncated = true;
+        } else {
+            self.buf.extend_from_slice(pcm);
+        }
     }
 
     async fn next_transcript(&mut self) -> Option<Transcript> {
@@ -103,8 +126,21 @@ impl SttEngine for OpenAiStt {
         if self.buf.is_empty() {
             return None;
         }
+        if self.truncated {
+            tracing::warn!(
+                "utterance truncated at {}s cap",
+                MAX_UTTERANCE_SAMPLES / 16_000
+            );
+            self.truncated = false;
+        }
         let wav = Self::wav_bytes(&std::mem::take(&mut self.buf));
-        let key = self.key().ok()?;
+        let key = match self.key() {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::warn!("stt key: {e}");
+                return None;
+            }
+        };
         let url = format!("{}/audio/transcriptions", self.base_url);
         let part = reqwest::multipart::Part::bytes(wav)
             .file_name("utterance.wav")
@@ -113,39 +149,50 @@ impl SttEngine for OpenAiStt {
         let form = reqwest::multipart::Form::new()
             .text("model", self.model.clone())
             .part("file", part);
-        let resp = self
+        let resp = match self
             .http
             .post(&url)
             .bearer_auth(&key)
             .multipart(form)
+            .timeout(STT_TIMEOUT)
             .send()
             .await
-            .ok()?;
+        {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("stt request: {e}");
+                return None;
+            }
+        };
         if !resp.status().is_success() {
+            tracing::warn!("stt HTTP {}", resp.status());
             return None;
         }
-        let v: serde_json::Value = resp.json().await.ok()?;
-        let text = v.get("text").and_then(|t| t.as_str())?.trim().to_string();
+        let v: serde_json::Value = match resp.json().await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!("stt json: {e}");
+                return None;
+            }
+        };
+        let text = v
+            .get("text")
+            .and_then(|t| t.as_str())
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         if text.is_empty() {
+            tracing::warn!("stt returned empty transcript");
             None
         } else {
             Some(Transcript::Final(text))
         }
     }
-}
 
-/// Unrecognized/`whisper` engine — the trait seam lands now, the dep
-/// is follow-up scope (`voice.engine="whisper"` errors clearly).
-pub struct UnsupportedEngine;
-
-#[async_trait]
-impl SttEngine for UnsupportedEngine {
-    fn push(&mut self, _pcm: &[f32]) {}
-    async fn next_transcript(&mut self) -> Option<Transcript> {
-        None
-    }
-    async fn finish(&mut self) -> Option<Transcript> {
-        None
+    fn reset(&mut self) {
+        self.buf.clear();
+        self.ready.clear();
+        self.truncated = false;
     }
 }
 
@@ -212,6 +259,13 @@ mod tests {
             other => panic!("expected Final, got {other:?}"),
         }
         let reqs = server.received_requests().await.unwrap();
+        let auth = reqs[0]
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        let want = format!("Bearer {}", std::env::var("PATH").unwrap());
+        assert_eq!(auth, want, "missing/wrong auth header");
         let body = String::from_utf8_lossy(&reqs[0].body);
         assert!(body.contains("name=\"file\""), "missing file part: {body}");
         assert!(body.contains("name=\"model\""));

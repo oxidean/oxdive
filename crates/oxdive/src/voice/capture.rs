@@ -1,25 +1,55 @@
 //! Audio capture — cpal default input device → 16kHz mono f32 frames.
 //!
 //! The cpal callback runs on cpal's own thread; it resamples inline
-//! and `try_send`s frame chunks — drop-oldest on a full channel
-//! (losing audio beats blocking the realtime callback). Tests drive
-//! `push_frames`/`resample_mono` directly — no device needed.
+//! and `try_send`s frame chunks — a full channel drops the NEW chunk
+//! (blocking a realtime callback is never acceptable). The stream is
+//! built paused: the controller `set_active`s it on Begin/End so the
+//! OS mic indicator only lights while an utterance is open.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::sync::mpsc;
 
 /// Frames per channel item (~50ms at 16kHz).
 pub const FRAME_CHUNK: usize = 800;
 
-/// Running capture stream. Dropping it ends the cpal stream.
+/// A built-but-paused capture stream. `set_active` play/pauses it;
+/// dropping ends the stream.
 pub struct CaptureHandle {
-    _stream: cpal::Stream,
+    stream: cpal::Stream,
+    /// Newest chunks dropped on a full channel — observability for
+    /// "mic starved" reports.
+    dropped: Arc<AtomicUsize>,
 }
 
-/// Open the default input device and forward resampled mono f32
-/// chunks to `tx`. `Err` when no input device exists (WSL/CI) — the
-/// controller degrades to "mic unavailable" warn, not a crash.
+impl CaptureHandle {
+    /// play() on true, pause() on false — mic hardware state follows.
+    /// On close, reports chunks the full channel forced us to drop.
+    pub fn set_active(&self, on: bool) {
+        use cpal::traits::StreamTrait;
+        let r = if on {
+            self.stream.play()
+        } else {
+            self.stream.pause()
+        };
+        if let Err(e) = r {
+            tracing::warn!("capture set_active({on}): {e}");
+        }
+        if !on {
+            let d = self.dropped.swap(0, Ordering::Relaxed);
+            if d > 0 {
+                tracing::warn!("utterance dropped {d} chunks (channel full)");
+            }
+        }
+    }
+}
+
+/// Open the default input device — built PAUSED (`set_active(true)`
+/// starts it). `Err` when no input device exists (WSL/CI) — callers
+/// degrade to "mic unavailable" warn, not a crash.
 pub fn start_capture(tx: mpsc::Sender<Vec<f32>>) -> oxdive_core::Result<CaptureHandle> {
-    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    use cpal::traits::{DeviceTrait, HostTrait};
 
     let host = cpal::default_host();
     let device = host
@@ -32,6 +62,8 @@ pub fn start_capture(tx: mpsc::Sender<Vec<f32>>) -> oxdive_core::Result<CaptureH
     let in_ch = config.channels() as usize;
     let stream_config: cpal::StreamConfig = config.into();
 
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let dropped2 = dropped.clone();
     let state = std::sync::Arc::new(std::sync::Mutex::new(Resampler {
         in_rate,
         in_ch,
@@ -45,19 +77,18 @@ pub fn start_capture(tx: mpsc::Sender<Vec<f32>>) -> oxdive_core::Result<CaptureH
             move |data: &[f32], _| {
                 let mut st = state2.lock().unwrap();
                 for chunk in st.push_frames(data) {
-                    // Realtime callback must never block — drop frames
-                    // rather than apply backpressure.
-                    let _ = tx.try_send(chunk);
+                    // Realtime callback must never block — drop the new
+                    // chunk rather than apply backpressure.
+                    if tx.try_send(chunk).is_err() {
+                        dropped2.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             },
             |e| tracing::warn!("capture stream error: {e}"),
             None,
         )
         .map_err(|e| oxdive_core::Error::Other(e.into()))?;
-    stream
-        .play()
-        .map_err(|e| oxdive_core::Error::Other(e.into()))?;
-    Ok(CaptureHandle { _stream: stream })
+    Ok(CaptureHandle { stream, dropped })
 }
 
 /// Interleaved multi-channel f32 → mono, then naive linear resample to
@@ -85,10 +116,7 @@ impl Resampler {
         // Linear-interp resample in_rate → 16000.
         let ratio = self.in_rate as f64 / 16_000.0;
         let mut out = Vec::new();
-        for (i, &s) in mono.iter().enumerate() {
-            self.pending.push(s);
-            let _ = i;
-        }
+        self.pending.extend(mono);
         // Consume pending at `ratio` steps from `phase`.
         let mut pos = self.phase;
         while pos as usize + 1 < self.pending.len() {
@@ -150,6 +178,15 @@ mod tests {
         let total: usize = out.iter().map(|c| c.len()).sum();
         // ~16000 output samples, minus boundary effects.
         assert!((15_900..=16_010).contains(&total), "got {total}");
+    }
+
+    #[test]
+    fn full_channel_drops_new_chunk() {
+        // AC6 — backpressure is never applied to the callback: a
+        // saturated channel returns Full and the chunk is discarded.
+        let (tx, _rx) = mpsc::channel::<Vec<f32>>(1);
+        tx.try_send(vec![1.0]).unwrap();
+        assert!(tx.try_send(vec![2.0]).is_err());
     }
 
     #[test]

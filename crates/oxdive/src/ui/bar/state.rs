@@ -194,11 +194,11 @@ impl BarState {
         self.push(LineKind::User, format!("› {text}"));
     }
 
-    /// A voice transcript submitted (WI-0012) — 🎙 distinguishes it
-    /// from typed input in transcript + journal.
+    /// A voice transcript submitted (WI-0012) — the 🎙 marker is
+    /// already inside `text` (it rides the steer for the journal).
     pub fn voice_submit(&mut self, text: &str) {
         self.mode = BarMode::Running;
-        self.push(LineKind::User, format!("🎙 {text}"));
+        self.push(LineKind::User, text.to_string());
     }
 
     /// A shell-originated notice (not a provider warn).

@@ -57,6 +57,7 @@ pub struct ShellApp {
     pub shell: Entity<Shell>,
     _ui_drainer: Task<()>,
     _events_reader: Option<Task<()>>,
+    _voice_pump: Option<Task<()>>,
 }
 
 /// Wire the shell inside `App::run`: bar-state entity, `BarUiSink`
@@ -105,11 +106,14 @@ pub fn open_shell(
 
     // Voice transcript pump — Final transcripts route through the
     // same submit path as typed text (voice-transcript-delivery ADR).
-    let _voice_pump = transcript_rx.map(|mut rx| {
+    // The Task MUST live in ShellApp — gpui cancels on drop.
+    let voice_pump = transcript_rx.map(|mut rx| {
         let shell = shell.clone();
         cx.spawn(async move |cx| {
             while let Some(t) = rx.recv().await {
                 if let crate::voice::Transcript::Final(text) = t {
+                    // shell.update returns () in this gpui version —
+                    // a dead entity just no-ops the update.
                     shell.update(cx, |s, cx| s.submit_voice(text, cx));
                 }
             }
@@ -155,6 +159,7 @@ pub fn open_shell(
         shell,
         _ui_drainer: ui_drainer,
         _events_reader: events_reader,
+        _voice_pump: voice_pump,
     })
 }
 
@@ -230,12 +235,7 @@ impl Shell {
                 self.mic_active = !self.mic_active;
                 v.toggle(self.mic_active);
                 let on = self.mic_active;
-                self.bar.update(cx, |b, _| {
-                    b.mic_active = on;
-                    if on {
-                        b.warn_line("🎙 listening — press the mic chord again to stop");
-                    }
-                });
+                self.bar.update(cx, |b, _| b.mic_active = on);
             }
             None => self.bar.update(cx, |b, _| {
                 b.warn_line("voice disabled — set OXDIVE_VOICE=1")
@@ -244,11 +244,14 @@ impl Shell {
     }
 
     /// A finalized voice transcript — identical routing to a typed
-    /// prompt, 🎙 echo instead of ›.
+    /// prompt. The 🎙 marker rides IN the steered/task text so the
+    /// journal's `> {t}` echo keeps the voice distinction
+    /// (voice-transcript-delivery ADR).
     pub fn submit_voice(&mut self, text: String, cx: &mut Context<Self>) {
+        let marked = format!("🎙 {text}");
         if let Some(h) = &self.session {
-            match h.steer_tx.try_send(text.clone()) {
-                Ok(()) => self.bar.update(cx, |b, _| b.voice_submit(&text)),
+            match h.steer_tx.try_send(marked.clone()) {
+                Ok(()) => self.bar.update(cx, |b, _| b.voice_submit(&marked)),
                 Err(mpsc::error::TrySendError::Full(_)) => self
                     .bar
                     .update(cx, |b, _| b.warn_line("steer queue full — try again")),
@@ -257,7 +260,7 @@ impl Shell {
                 }),
             }
         } else {
-            self.start_session_voice(text, cx);
+            self.start_session_voice(marked, cx);
         }
     }
 
@@ -396,17 +399,18 @@ fn build_voice() -> oxdive_core::Result<crate::voice::ctrl::VoiceController> {
     if !std::env::var("OXDIVE_VOICE").is_ok_and(|v| v == "1" || v == "true") {
         return Err(oxdive_core::Error::Unsupported("voice disabled".into()));
     }
-    let engine: Box<dyn crate::voice::stt::SttEngine> = match std::env::var("OXDIVE_VOICE_ENGINE")
-        .as_deref()
-    {
-        Ok("whisper") => Box::new(crate::voice::stt::UnsupportedEngine),
-        _ => Box::new(crate::voice::stt::OpenAiStt::new(
+    if std::env::var("OXDIVE_VOICE_ENGINE").as_deref() == Ok("whisper") {
+        return Err(oxdive_core::Error::Unsupported(
+            "whisper engine not built".into(),
+        ));
+    }
+    let engine: Box<dyn crate::voice::stt::SttEngine> =
+        Box::new(crate::voice::stt::OpenAiStt::new(
             reqwest::Client::new(),
             std::env::var("OXDIVE_BASE_URL").unwrap_or_else(|_| "http://localhost:11434/v1".into()),
             std::env::var("OXDIVE_VOICE_API_KEY_ENV").unwrap_or_else(|_| "OPENAI_API_KEY".into()),
             std::env::var("OXDIVE_VOICE_STT_MODEL").unwrap_or_else(|_| "whisper-1".into()),
-        )),
-    };
+        ));
     crate::voice::ctrl::VoiceController::start(engine)
 }
 
