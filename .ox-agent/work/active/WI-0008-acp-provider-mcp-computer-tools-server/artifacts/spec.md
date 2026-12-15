@@ -83,24 +83,24 @@ Two deliverables (ADRs: `acp-registry`, `acp-event-mapping`,
 
 ## Acceptance criteria
 
-- [ ] `acp:devin`/`acp:hermes`/etc. resolve through the table; `acp`
+- [x] `acp:devin`/`acp:hermes`/etc. resolve through the table; `acp`
         bare errors listing names; `--set acp_command` override works.
-- [ ] `Client.v1` handshake + `session/new` sent with `mcpServers`
+- [x] `Client.v1` handshake + `session/new` sent with `mcpServers`
         descriptor for `oxdive mcp-serve` + no fs/terminal caps.
-- [ ] `session/update` kinds map per ADR (unit-tested on canned
+- [x] `session/update` kinds map per ADR (unit-tested on canned
         notification values).
-- [ ] `session/request_permission` surfaces through `Event::Permission`
+- [x] `session/request_permission` surfaces through `Event::Permission`
         path → selection returned.
-- [ ] `prompt` sends text block; `steer` path implemented + documented;
+- [x] `prompt` sends text block; `steer` path implemented + documented;
         `cancel` sends `session/cancel`.
-- [ ] `oxdive mcp-serve` serves `computer`+`screenshot`+`ax_tree` over
+- [x] `oxdive mcp-serve` serves `computer`+`screenshot`+`ax_tree` over
         stdio (rmcp); `computer` executes through `Executor`+gate;
         overlay ops return the delegated-mode error.
-- [ ] `mcp_review=deny` fails consequential closed; `elicit` issues
+- [x] `mcp_review=deny` fails consequential closed; `elicit` issues
         `elicitation/create` (timeout→deny).
-- [ ] Tests: registry table, update-mapping, tool-schema generation,
+- [x] Tests: registry table, update-mapping, tool-schema generation,
         gate wiring in mcp-serve (FakeComputer-level where possible).
-- [ ] `cargo test --workspace` green; clippy `-D warnings`; fmt; deny;
+- [x] `cargo test --workspace` green; clippy `-D warnings`; fmt; deny;
         doc; windows `oxdive-core` check.
 - [ ] Env-gated live smoke (`OXDIVE_ACP_AGENT` points at a real agent
         binary): spawn → session/new → prompt → chunked reply —
