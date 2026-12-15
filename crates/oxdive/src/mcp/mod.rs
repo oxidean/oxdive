@@ -53,21 +53,10 @@ pub struct ComputerArgs {
 pub type ApproveHook<'a> =
     Option<&'a (dyn Fn(&ReviewRequest) -> BoxFuture<'static, bool> + Send + Sync + 'a)>;
 
-pub async fn run_computer_tool<C: Computer, O: Overlay>(
-    executor: &Executor<C, O>,
-    gate: &SafetyGate,
-    review: ReviewMode,
-    approve: ApproveHook<'_>,
-    args: ComputerArgs,
-) -> Vec<String> {
-    let batch = ActionBatch {
-        schema_version: args.schema_version.unwrap_or(SCHEMA_VERSION),
-        actions: args.actions,
-    };
-    let records = executor.run_batch(&batch).await;
-    let out = GateRunner::process(records, gate, "desktop");
-    let mut rows = Vec::new();
-    for rec in &out.executed {
+/// Emit one result row per executed record (labels the original batch
+/// index — `#i` matches the agent's call shape).
+fn exec_rows(recs: &[ExecRecord], rows: &mut Vec<String>) {
+    for rec in recs {
         match rec {
             ExecRecord::Executed {
                 index, ok, error, ..
@@ -86,6 +75,26 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
             ExecRecord::NeedsReview { .. } => {}
         }
     }
+}
+
+pub async fn run_computer_tool<C: Computer, O: Overlay>(
+    executor: &Executor<C, O>,
+    gate: &std::sync::Mutex<SafetyGate>,
+    review: ReviewMode,
+    approve: ApproveHook<'_>,
+    args: ComputerArgs,
+) -> Vec<String> {
+    let batch = ActionBatch {
+        schema_version: args.schema_version.unwrap_or(SCHEMA_VERSION),
+        actions: args.actions,
+    };
+    let records = executor.run_batch(&batch).await;
+    let out = {
+        let g = gate.lock().unwrap_or_else(|e| e.into_inner());
+        GateRunner::process(records, &g, "desktop")
+    };
+    let mut rows = Vec::new();
+    exec_rows(&out.executed, &mut rows);
     // Gate-approved held actions execute now.
     if !out.approved_tail.actions.is_empty() {
         let recs = executor.run_approved(&out.approved_tail).await;
@@ -102,7 +111,8 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
             }
         }
     }
-    // Review items resolve per review mode.
+    // Review items resolve per review mode (one level — a resubmitted
+    // tail that hits another consequential item denies it).
     if let Some(req) = out.review.first() {
         let approved = match (review, approve) {
             (ReviewMode::Elicit, Some(f)) => f(req).await,
@@ -111,12 +121,39 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
             _ => false,
         };
         if approved {
+            {
+                let mut g = gate.lock().unwrap_or_else(|e| e.into_inner());
+                g.approve(&req.action, "desktop");
+            }
             let one = ActionBatch {
                 schema_version: SCHEMA_VERSION,
                 actions: vec![req.action.clone()],
             };
-            let _recs = executor.run_approved(&one).await;
+            let recs = executor.run_approved(&one).await;
+            exec_rows(&recs, &mut rows);
+            if !out.pending_tail.is_empty() {
+                let tail = ActionBatch {
+                    schema_version: SCHEMA_VERSION,
+                    actions: out.pending_tail.clone(),
+                };
+                let recs = executor.run_batch(&tail).await;
+                let sub = {
+                    let g = gate.lock().unwrap_or_else(|e| e.into_inner());
+                    GateRunner::process(recs, &g, "desktop")
+                };
+                exec_rows(&sub.executed, &mut rows);
+                for r in &sub.review {
+                    rows.push(format!(
+                        "#{}: consequential action denied by policy (nested review not supported over MCP)",
+                        r.index
+                    ));
+                }
+            }
         } else {
+            {
+                let mut g = gate.lock().unwrap_or_else(|e| e.into_inner());
+                g.deny();
+            }
             rows.push(format!(
                 "#{}: consequential action denied by policy (mcp_review={})",
                 req.index,
@@ -125,17 +162,13 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
                     ReviewMode::Elicit => "elicit",
                 }
             ));
+            for a in &out.pending_tail {
+                rows.push(format!("dropped behind denied review: {a:?}"));
+            }
         }
-        for a in &out.pending_tail {
-            rows.push(format!("dropped behind denied review: {a:?}"));
-        }
-        for a in &out.dropped {
-            rows.push(format!("dropped (gate denied/halted): {a:?}"));
-        }
-    } else {
-        for a in &out.dropped {
-            rows.push(format!("dropped (gate denied/halted): {a:?}"));
-        }
+    }
+    for a in &out.dropped {
+        rows.push(format!("dropped (gate denied/halted): {a:?}"));
     }
     rows
 }
@@ -177,11 +210,38 @@ fn ax_digest(
     }
 }
 
+/// Overlay that honestly fails in delegated mode — the MCP server is a
+/// separate process with no channel into the host session's GPUI overlay
+/// (`delegated-overlay` ADR + spec §5).
+#[derive(Debug, Clone, Copy)]
+pub struct DelegatedOverlay;
+
+#[async_trait::async_trait]
+impl Overlay for DelegatedOverlay {
+    async fn annotate(&self, _args: &oxdive_core::action::AnnotateArgs) -> oxdive_core::Result<()> {
+        Err(oxdive_core::Error::Other(anyhow::anyhow!(
+            "overlay unavailable in delegated mode"
+        )))
+    }
+
+    async fn clear(&self) -> oxdive_core::Result<()> {
+        Err(oxdive_core::Error::Other(anyhow::anyhow!(
+            "overlay unavailable in delegated mode"
+        )))
+    }
+
+    async fn emphasize(&self, _target: &oxdive_core::action::Target) -> oxdive_core::Result<()> {
+        Err(oxdive_core::Error::Other(anyhow::anyhow!(
+            "overlay unavailable in delegated mode"
+        )))
+    }
+}
+
 /// The MCP server — one per session (agent spawns it via mcpServers).
 #[derive(Clone)]
 pub struct OxdiveMcp {
-    executor: Arc<Executor<crate::computer::LinuxComputer, crate::ui::NullOverlay>>,
-    gate: Arc<SafetyGate>,
+    executor: Arc<Executor<crate::computer::LinuxComputer, DelegatedOverlay>>,
+    gate: Arc<std::sync::Mutex<SafetyGate>>,
     review: ReviewMode,
 }
 
@@ -189,8 +249,8 @@ impl OxdiveMcp {
     pub fn new(review: ReviewMode) -> oxdive_core::Result<Self> {
         let computer = crate::computer::LinuxComputer::detect();
         Ok(Self {
-            executor: Arc::new(Executor::new(computer, crate::ui::NullOverlay)),
-            gate: Arc::new(SafetyGate::new()),
+            executor: Arc::new(Executor::new(computer, DelegatedOverlay)),
+            gate: Arc::new(std::sync::Mutex::new(SafetyGate::new())),
             review,
         })
     }
@@ -301,7 +361,15 @@ async fn elicit_approve(peer: &Peer<RoleServer>, what: &str) -> bool {
             Some(std::time::Duration::from_secs(60)),
         )
         .await;
-    matches!(res, Ok(r) if r.action == ElicitationAction::Accept)
+    match res {
+        Ok(r) if r.action == ElicitationAction::Accept => r
+            .content
+            .as_ref()
+            .and_then(|c| c.get("allow"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true),
+        _ => false,
+    }
 }
 
 #[tool_handler]
@@ -321,6 +389,9 @@ impl ServerHandler for OxdiveMcp {
 /// PNG-encode a captured frame (RGBA8 → PNG bytes).
 fn encode_png(frame: &oxdive_core::computer::Frame) -> oxdive_core::Result<Vec<u8>> {
     use image::{ImageEncoder, RgbaImage, codecs::png::PngEncoder};
+    if let oxdive_core::computer::FrameFormat::Png = frame.format {
+        return Ok(frame.data.to_vec());
+    }
     let img =
         RgbaImage::from_raw(frame.width, frame.height, frame.data.to_vec()).ok_or_else(|| {
             oxdive_core::Error::Other(anyhow::anyhow!("frame dims mismatch data len"))
@@ -396,7 +467,7 @@ mod tests {
     #[tokio::test]
     async fn computer_tool_executes_and_reports_rows() {
         let executor = Executor::new(FakeComputer::new(), FakeOverlay::new());
-        let gate = SafetyGate::new();
+        let gate = std::sync::Mutex::new(SafetyGate::new());
         let rows = run_computer_tool(
             &executor,
             &gate,
@@ -411,7 +482,7 @@ mod tests {
     #[tokio::test]
     async fn deny_mode_blocks_consequential_actions() {
         let executor = Executor::new(FakeComputer::new(), FakeOverlay::new());
-        let gate = SafetyGate::new();
+        let gate = std::sync::Mutex::new(SafetyGate::new());
         let rows = run_computer_tool(
             &executor,
             &gate,
@@ -441,7 +512,7 @@ mod tests {
     #[tokio::test]
     async fn untargeted_key_runs_but_consequential_is_reviewed() {
         let executor = Executor::new(FakeComputer::new(), FakeOverlay::new());
-        let gate = SafetyGate::new();
+        let gate = std::sync::Mutex::new(SafetyGate::new());
         let rows = run_computer_tool(
             &executor,
             &gate,
@@ -456,6 +527,122 @@ mod tests {
         .await;
         assert!(
             rows.iter().any(|r| r.contains("denied by policy")),
+            "{rows:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn denied_gate_drops_later_consequential_batches() {
+        // deny() sets the gate's denied flag — a second batch's
+        // consequential action is dropped, not re-reviewed.
+        let executor = Executor::new(FakeComputer::new(), FakeOverlay::new());
+        let gate = std::sync::Mutex::new(SafetyGate::new());
+        let click = || {
+            Action::LeftClick(PointerArgs {
+                target: Target::Point {
+                    display_id: 0,
+                    x: 1,
+                    y: 1,
+                },
+                consequential: true,
+            })
+        };
+        let _ = run_computer_tool(
+            &executor,
+            &gate,
+            ReviewMode::Deny,
+            None,
+            args(vec![click()]),
+        )
+        .await;
+        let rows = run_computer_tool(
+            &executor,
+            &gate,
+            ReviewMode::Deny,
+            None,
+            args(vec![click()]),
+        )
+        .await;
+        assert!(
+            rows.iter().any(|r| r.contains("dropped")),
+            "post-deny batch should drop, got {rows:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn elicit_approval_executes_and_reports_rows() {
+        let executor = Executor::new(FakeComputer::new(), FakeOverlay::new());
+        let gate = std::sync::Mutex::new(SafetyGate::new());
+        let approve = |_: &ReviewRequest| -> BoxFuture<'static, bool> { Box::pin(async { true }) };
+        let rows = run_computer_tool(
+            &executor,
+            &gate,
+            ReviewMode::Elicit,
+            Some(&approve),
+            args(vec![Action::LeftClick(PointerArgs {
+                target: Target::Point {
+                    display_id: 0,
+                    x: 1,
+                    y: 1,
+                },
+                consequential: true,
+            })]),
+        )
+        .await;
+        assert!(
+            rows.iter().any(|r| r.contains(": ok")),
+            "approved action should report a result row: {rows:?}"
+        );
+        assert!(
+            !executor.computer().journal().is_empty(),
+            "approved click should have dispatched"
+        );
+        // The grant was recorded — a same-class action now runs without review.
+        let rows = run_computer_tool(
+            &executor,
+            &gate,
+            ReviewMode::Elicit,
+            None, // hook absent — grant must carry it
+            args(vec![Action::LeftClick(PointerArgs {
+                target: Target::Point {
+                    display_id: 0,
+                    x: 2,
+                    y: 2,
+                },
+                consequential: true,
+            })]),
+        )
+        .await;
+        assert!(
+            !rows.iter().any(|r| r.contains("denied")),
+            "granted class should not re-review: {rows:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn delegated_overlay_reports_error_row() {
+        let executor = Executor::new(FakeComputer::new(), DelegatedOverlay);
+        let gate = std::sync::Mutex::new(SafetyGate::new());
+        let rows = run_computer_tool(
+            &executor,
+            &gate,
+            ReviewMode::Deny,
+            None,
+            args(vec![Action::Annotate(oxdive_core::action::AnnotateArgs {
+                kind: oxdive_core::action::AnnotateKind::Pointer,
+                target: Target::Point {
+                    display_id: 0,
+                    x: 1,
+                    y: 1,
+                },
+                text: None,
+                ttl_ms: None,
+            })]),
+        )
+        .await;
+        assert!(
+            rows.iter()
+                .any(|r| r.contains("overlay unavailable in delegated mode")),
             "{rows:?}"
         );
     }

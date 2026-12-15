@@ -2,7 +2,7 @@
 
 covers:
   - crates/oxdive/src/provider/acp.rs
-  - crates/oxdive/src/mcp_serve.rs
+  - crates/oxdive/src/mcp/mod.rs
   - crates/oxdive/src/provider/mod.rs
   - crates/oxdive/src/main.rs
   - crates/oxdive/Cargo.toml

@@ -182,11 +182,16 @@ impl Provider for AcpProvider {
             }
         });
 
-        match ready_rx.await {
-            Ok(id) => debug!(session_id = %id, "acp session up"),
-            Err(_) => {
+        match tokio::time::timeout(std::time::Duration::from_secs(30), ready_rx).await {
+            Ok(Ok(id)) => debug!(session_id = %id, "acp session up"),
+            Ok(Err(_)) => {
                 return Err(oxdive_core::Error::Provider(
                     "acp agent exited before session/new completed".into(),
+                ));
+            }
+            Err(_) => {
+                return Err(oxdive_core::Error::Provider(
+                    "acp handshake timed out after 30s — agent never completed session/new".into(),
                 ));
             }
         }
@@ -205,28 +210,48 @@ async fn pump<'runner, Link: HasPeer<Agent>>(
     mut cmd_rx: mpsc::UnboundedReceiver<Cmd>,
     event_tx: mpsc::Sender<Event>,
 ) -> Result<(), agent_client_protocol::Error> {
+    // Turn bookkeeping: a `session/prompt` yields exactly one
+    // `PromptResponse`. After steer/cancel the cancelled turn's response
+    // still arrives — suppress it so a stale Done/Error can't terminate
+    // the SessionLoop under the steered prompt.
+    let mut in_flight = 0usize;
+    let mut suppress = 0usize;
     loop {
         tokio::select! {
             cmd = cmd_rx.recv() => match cmd {
-                Some(Cmd::Prompt(text)) => session.send_prompt(text)?,
+                Some(Cmd::Prompt(text)) => {
+                    session.send_prompt(text)?;
+                    in_flight += 1;
+                }
                 Some(Cmd::Steer(text)) => {
                     // steer = cancel + re-prompt (`acp-update-mapping`: the
                     // wire has no mid-turn edit; prompt-while-running is not
                     // guaranteed by v1 agents).
-                    session.connection().send_notification_to(
-                        Agent,
-                        CancelNotification::new(session.session_id().clone()),
-                    )?;
-                    session.send_prompt(text)?;
-                }
-                Some(Cmd::Cancel) | None => {
-                    session.connection().send_notification_to(
-                        Agent,
-                        CancelNotification::new(session.session_id().clone()),
-                    )?;
-                    if cmd.is_none() {
-                        return Ok(());
+                    if in_flight > 0 {
+                        suppress += 1;
+                        session.connection().send_notification_to(
+                            Agent,
+                            CancelNotification::new(session.session_id().clone()),
+                        )?;
                     }
+                    session.send_prompt(text)?;
+                    in_flight += 1;
+                }
+                Some(Cmd::Cancel) => {
+                    if in_flight > 0 {
+                        suppress += 1;
+                    }
+                    session.connection().send_notification_to(
+                        Agent,
+                        CancelNotification::new(session.session_id().clone()),
+                    )?;
+                }
+                None => {
+                    session.connection().send_notification_to(
+                        Agent,
+                        CancelNotification::new(session.session_id().clone()),
+                    )?;
+                    return Ok(());
                 }
             },
             msg = session.read_update() => match msg {
@@ -234,6 +259,11 @@ async fn pump<'runner, Link: HasPeer<Agent>>(
                     handle_dispatch(d, &event_tx).await?;
                 }
                 Ok(SessionMessage::PromptResponse(Ok(resp))) => {
+                    in_flight = in_flight.saturating_sub(1);
+                    if suppress > 0 {
+                        suppress -= 1;
+                        continue;
+                    }
                     let _ = event_tx
                         .send(Event::Done {
                             summary: format!("stop_reason={:?}", resp.stop_reason),
@@ -241,6 +271,11 @@ async fn pump<'runner, Link: HasPeer<Agent>>(
                         .await;
                 }
                 Ok(SessionMessage::PromptResponse(Err(e))) => {
+                    in_flight = in_flight.saturating_sub(1);
+                    if suppress > 0 {
+                        suppress -= 1;
+                        continue;
+                    }
                     let _ = event_tx
                         .send(Event::Error(format!("prompt: {e}")))
                         .await;
@@ -273,10 +308,8 @@ async fn handle_dispatch(
         })
         .await
         .if_request(async |req: RequestPermissionRequest, responder| {
-            for ev in permission_events(&req) {
-                let _ = event_tx.send(ev).await;
-            }
-            // Auto-deny: prefer a Reject* option, else Cancelled.
+            // Respond FIRST — a stalled event channel must never leave
+            // the agent hanging on its permission reply.
             let outcome = req
                 .options
                 .iter()
@@ -292,7 +325,11 @@ async fn handle_dispatch(
                     ))
                 })
                 .unwrap_or(RequestPermissionOutcome::Cancelled);
-            responder.respond(RequestPermissionResponse::new(outcome))
+            responder.respond(RequestPermissionResponse::new(outcome))?;
+            for ev in permission_events(&req) {
+                let _ = event_tx.send(ev).await;
+            }
+            Ok(())
         })
         .await
         .otherwise_ignore()
