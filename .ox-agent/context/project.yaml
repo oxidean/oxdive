@@ -1,3 +1,11 @@
 schema_version: 1
 name: oxdive
+summary: >-
+  Cross-platform desktop agent in Go — reverse-engineered equivalent of OpenAI
+  Skydive (hotkey-summoned agent that sees the screen, acts with its own cursor,
+  steerable mid-run). Provider-agnostic: OpenAI, Devin, Hermes, any
+  OpenAI-compatible endpoint (Ollama, Ninfer, LiteLLM, vLLM), local GUI models.
+  Linux-first (all flavours, X11 full + Wayland best-effort, PKGBUILD/AUR
+  packaging), then Windows, then macOS. Master plan: PLAN.md; research:
+  docs/research/ and context/research/.
 standards: []

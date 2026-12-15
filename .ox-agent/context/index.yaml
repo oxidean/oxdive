@@ -1,10 +1,22 @@
 schema_version: 1
-generated_at: "2026-12-15T15:21:51Z"
+generated_at: "2026-12-15T15:22:06Z"
 files:
     - path: context/project.yaml
-      sha256: 48ced7978222cc44cd2951a79c278216126d2d244eb8198ce1009734ca0b036d
-      bytes: 45
+      sha256: afdccea9b2c2269d478518e4a2f70761db290206e1bb08f3873a361f2fc22675
+      bytes: 553
       kind: project
+    - path: context/research/providers.md
+      sha256: 910366d46f3ca8673b377919e7effe1d8ad7e75576a551a658e98e29df29a520
+      bytes: 6145
+      kind: other
+    - path: context/research/skydive.md
+      sha256: b7bd95388c85841530454ea2d1cb425c953ff527b60ead7c1e68697724f65104
+      bytes: 5671
+      kind: other
+    - path: context/research/substrate.md
+      sha256: f6d42ad2caf0673d6b8dbf358796fb393eb11a74bf9b7351ccf283a0cf0fbf1d
+      bytes: 5045
+      kind: other
     - path: context/specs/README.md
       sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
       bytes: 2212
