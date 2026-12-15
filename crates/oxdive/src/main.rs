@@ -24,6 +24,24 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("bar-probe") => {
+            // Debug/test aid: open the real bar shell on the main
+            // thread, feed UiOps through BarUiSink, resolve a parked
+            // review, assert BarState. The display-gated test drives
+            // this (overlay-probe precedent: GPUI needs thread 0).
+            #[cfg(target_os = "linux")]
+            {
+                if let Err(e) = bar_probe() {
+                    eprintln!("bar-probe failed: {e}");
+                    std::process::exit(1);
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                eprintln!("bar-probe: linux only");
+                std::process::exit(2);
+            }
+        }
         Some("overlay-probe") => {
             // Debug/test aid: open the overlay on the REAL main thread,
             // feed it ops, then quit. The display-gated test drives this
@@ -44,7 +62,7 @@ fn main() {
         }
         _ => {
             // OXDIVE_PROBE=1 — print the detected substrate capabilities and
-            // exit. Manual debugging aid until WI-0004 wires the real shell.
+            // exit. Manual debugging aid.
             #[cfg(target_os = "linux")]
             if std::env::var_os("OXDIVE_PROBE").is_some() {
                 use oxdive_core::computer::Computer;
@@ -54,8 +72,137 @@ fn main() {
                 eprintln!("input-events leg: {}", c.input_events().is_some());
                 return;
             }
-            ui::run_bar_placeholder();
+            // Bare launch = the floating bar shell (WI-0004).
+            #[cfg(target_os = "linux")]
+            if let Err(e) = cmd_bar() {
+                eprintln!("bar failed: {e}");
+                std::process::exit(1);
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                eprintln!("bar:false — Linux-only until WI-0011/0014 land");
+                std::process::exit(1);
+            }
         }
+    }
+}
+
+/// `oxdive` (no args) — the floating bar shell. One GPUI `App` owns the
+/// bar window and each session's overlay; `QuitMode::Explicit` keeps
+/// the shell alive across hide/summon cycles. Headless → `bar:false`,
+/// non-zero exit (plan S5).
+#[cfg(target_os = "linux")]
+fn cmd_bar() -> oxdive_core::Result<()> {
+    let probe = computer::linux::detect::probe();
+    let displays = computer::linux::displays().unwrap_or_default();
+    let kind = probe.kind;
+    if ui::overlay::window::backend_for(&kind).is_none() || displays.is_empty() {
+        eprintln!("bar:false — no usable display");
+        return Err(oxdive_core::Error::Unsupported(
+            "no usable display for the bar".into(),
+        ));
+    }
+    let computer = computer::LinuxComputer::detect();
+    // A broken input leg degrades to launch/click-only summon — the
+    // bar itself still works (overlay-availability degrade spirit).
+    let events = computer.input_events().and_then(|r| {
+        r.map_err(|e| {
+            tracing::warn!("input-events leg unavailable, summon hotkey off: {e}");
+        })
+        .ok()
+    });
+    let open_err = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let open_err2 = open_err.clone();
+    gpui_platform::application()
+        .with_quit_mode(gpui::QuitMode::Explicit)
+        .run(move |cx: &mut gpui::App| {
+            ui::bar::view::bind_keys(cx);
+            match ui::bar::shell::open_shell(cx, displays, kind, events) {
+                // Tasks cancel on drop — ShellApp holds the drainer +
+                // events reader + window collector; forget for app life.
+                Ok(app) => std::mem::forget(app),
+                Err(e) => {
+                    *open_err2.lock().unwrap() = Some(e);
+                    cx.quit();
+                }
+            }
+        });
+    match open_err.lock().unwrap().take() {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+/// `oxdive bar-probe` — opens the shell on the main thread, feeds
+/// chunk/status/warn + a parked review through `BarUiSink`, resolves
+/// it on the bar entity, asserts the state landed, quits. Exit 0 =
+/// the bar stack works on this display.
+#[cfg(target_os = "linux")]
+fn bar_probe() -> oxdive_core::Result<()> {
+    use std::sync::{Arc, Mutex};
+    let displays = computer::linux::displays().unwrap_or_default();
+    if displays.is_empty() {
+        return Err(oxdive_core::Error::Unsupported("no displays".into()));
+    }
+    let kind = computer::linux::detect::probe().kind;
+    let proof = Arc::new(Mutex::new((0usize, false, false)));
+    let proof2 = proof.clone();
+    gpui_platform::application()
+        .with_quit_mode(gpui::QuitMode::Explicit)
+        .run(move |cx: &mut gpui::App| {
+            ui::bar::view::bind_keys(cx);
+            let app = match ui::bar::shell::open_shell(cx, displays, kind, None) {
+                Ok(a) => a,
+                Err(e) => {
+                    tracing::warn!("open_shell: {e}");
+                    cx.quit();
+                    return;
+                }
+            };
+            let shell = app.shell.clone();
+            std::mem::forget(app); // drainer + reader live for app life
+            cx.spawn(async move |cx| {
+                use crate::session::UiSink;
+                let (mut sink, bar) = cx.update(|cx| {
+                    let s = shell.read(cx);
+                    (s.ui_sink(), s.bar.clone())
+                });
+                sink.chunk("probe-line");
+                sink.status(oxdive_core::provider::SessionStatus::Thinking);
+                sink.warn("probe-warn");
+                let req = oxdive_core::safety::ReviewRequest {
+                    index: 7,
+                    action: oxdive_core::action::Action::Wait { ms: 1 },
+                };
+                let review = cx.spawn(async move |_| sink.review(&req).await);
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(400))
+                    .await;
+                let (lines, pending_review) = cx.update(|cx| {
+                    let b = bar.read(cx);
+                    (
+                        b.transcript.len(),
+                        matches!(
+                            &b.pending,
+                            Some(ui::bar::state::Pending::Review { index: 7, .. })
+                        ),
+                    )
+                });
+                bar.update(cx, |b, _| b.resolve_review(true));
+                let approved = review.await;
+                *proof2.lock().unwrap() = (lines, pending_review, approved);
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
+        });
+    let (n, pending_review, approved) = *proof.lock().unwrap();
+    eprintln!("bar-probe: lines={n} review_pending={pending_review} approved={approved}");
+    if n >= 3 && pending_review && approved {
+        Ok(())
+    } else {
+        Err(oxdive_core::Error::Other(anyhow::anyhow!(
+            "bar state didn't get ops"
+        )))
     }
 }
 
@@ -278,13 +425,45 @@ fn run_session(
     task: String,
     overlay: impl Overlay + 'static,
 ) -> oxdive_core::Result<()> {
+    let computer = computer::LinuxComputer::detect();
+    let events = computer.input_events().transpose()?;
+    run_session_parts(cfg, task, overlay, session::ConsoleSink, computer, events)
+}
+
+/// Session with an injected sink + events receiver — the bar shell's
+/// path (bar owns the input-events leg; the session borrows a proxy).
+#[cfg(target_os = "linux")]
+pub fn run_session_with_sink(
+    cfg: SessionCfg,
+    task: String,
+    overlay: impl Overlay + 'static,
+    sink: impl session::UiSink + 'static,
+    events: Option<tokio::sync::mpsc::Receiver<computer::InputEvent>>,
+) -> oxdive_core::Result<()> {
+    run_session_parts(
+        cfg,
+        task,
+        overlay,
+        sink,
+        computer::LinuxComputer::detect(),
+        events,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn run_session_parts(
+    cfg: SessionCfg,
+    task: String,
+    overlay: impl Overlay + 'static,
+    ui: impl session::UiSink + 'static,
+    computer: computer::LinuxComputer,
+    events: Option<tokio::sync::mpsc::Receiver<computer::InputEvent>>,
+) -> oxdive_core::Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|e| oxdive_core::Error::Other(e.into()))?;
     rt.block_on(async move {
-        let computer = computer::LinuxComputer::detect();
-        let events = computer.input_events().transpose()?;
         let provider: Box<dyn Provider> = match cfg.provider_id.as_str() {
             "openai-compat" => Box::new(provider::compat::CompatProvider),
             other => {
@@ -299,14 +478,7 @@ fn run_session(
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
         let session = provider.start(cfg).await?;
-        let mut lo = session::SessionLoop::new(
-            computer,
-            overlay,
-            session,
-            events,
-            session::ConsoleSink,
-            vision,
-        )?;
+        let mut lo = session::SessionLoop::new(computer, overlay, session, events, ui, vision)?;
         let status = lo.run(&task).await?;
         eprintln!("[done] {status:?}");
         Ok(())

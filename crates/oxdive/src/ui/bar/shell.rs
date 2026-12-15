@@ -1,0 +1,321 @@
+//! Shell topology (bar-shell-topology ADR): one persistent `App` hosts
+//! the bar; the shell owns the `input_events` leg for process life and
+//! feeds each session a proxy `mpsc` receiver. `Chord(0)` summons
+//! (hide/show), `Chord(1)` + the stop button share the halt path.
+
+use std::time::Duration;
+
+use gpui::{App, AppContext, Bounds, Context, Entity, Task, WindowBounds, WindowOptions, px, size};
+use tokio::sync::mpsc;
+
+use oxdive_core::Result;
+use oxdive_core::computer::DisplayInfo;
+use oxdive_core::provider::SessionCfg;
+
+use crate::computer::InputEvent;
+use crate::computer::linux::detect::SessionKind;
+use crate::ui::overlay::GpuiOverlay;
+use crate::ui::overlay::window::open_overlay;
+
+use super::input::PromptInput;
+use super::sink::BarUiSink;
+use super::state::BarState;
+use super::view::BarView;
+
+/// A live session's handles.
+pub struct SessionHandle {
+    /// Feeds `Activity`/`Chord(1)` into the session loop.
+    pub proxy_tx: mpsc::Sender<InputEvent>,
+    /// Owns the overlay surface + the done-watcher task.
+    _watcher: Task<()>,
+}
+
+/// The shell's entity — owns bar state + the live session.
+pub struct Shell {
+    /// Shared bar model — survives bar-window close/reopen.
+    pub bar: Entity<BarState>,
+    /// Live bar window (None while hidden).
+    pub window: Option<gpui::AnyWindowHandle>,
+    /// Live session handle.
+    pub session: Option<SessionHandle>,
+    sink: BarUiSink,
+    displays: Vec<DisplayInfo>,
+    kind: SessionKind,
+}
+
+/// Returned by `open_shell` — the entity + the long-lived tasks that
+/// must outlive the App::run callback (gpui `Task` cancels on drop).
+pub struct ShellApp {
+    pub shell: Entity<Shell>,
+    _ui_drainer: Task<()>,
+    _events_reader: Option<Task<()>>,
+}
+
+/// Wire the shell inside `App::run`: bar-state entity, `BarUiSink`
+/// drainer, input-events reader, `Shell` entity.
+pub fn open_shell(
+    cx: &mut App,
+    displays: Vec<DisplayInfo>,
+    kind: SessionKind,
+    events: Option<mpsc::Receiver<InputEvent>>,
+) -> Result<ShellApp> {
+    let bar = cx.new(|_| BarState::default());
+    let (sink, sink_rx) = BarUiSink::channel();
+
+    // UiOp drainer: channel → bar state (lives for app life).
+    let ui_drainer = {
+        let bar = bar.clone();
+        cx.spawn(async move |cx| {
+            while let Ok(op) = sink_rx.recv().await {
+                bar.update(cx, |s, _| s.apply(op));
+            }
+        })
+    };
+
+    let shell = cx.new(|_| Shell {
+        bar,
+        window: None,
+        session: None,
+        sink,
+        displays,
+        kind,
+    });
+
+    // Launch opens the bar (QuitMode::Explicit keeps the app alive
+    // across hide/summon cycles).
+
+    // Input-events reader: Chord(0) toggles the bar; everything else
+    // forwards into the live session's proxy channel.
+    let events_reader = events.map(|mut rx| {
+        let shell = shell.clone();
+        cx.spawn(async move |cx| {
+            while let Some(ev) = rx.recv().await {
+                match ev {
+                    InputEvent::Chord(0) => {
+                        shell.update(cx, |s, cx| s.summon(cx));
+                    }
+                    other => {
+                        let tx =
+                            shell.update(cx, |s, _| s.session.as_ref().map(|h| h.proxy_tx.clone()));
+                        // Await the send outside the entity lock — a
+                        // full channel applies backpressure instead of
+                        // dropping a stop chord.
+                        if let Some(tx) = tx {
+                            let _ = tx.send(other).await;
+                        }
+                    }
+                }
+            }
+        })
+    });
+
+    shell.update(cx, |s, cx| s.summon(cx));
+
+    Ok(ShellApp {
+        shell,
+        _ui_drainer: ui_drainer,
+        _events_reader: events_reader,
+    })
+}
+
+impl Shell {
+    /// A cloneable handle onto the session loop's UI channel — probes
+    /// and future surfaces feed ops through it.
+    pub fn ui_sink(&self) -> BarUiSink {
+        self.sink.clone()
+    }
+
+    /// `Chord(0)` — hidden → open + focus; visible+focused → hide;
+    /// visible+unfocused → activate.
+    fn summon(&mut self, cx: &mut Context<Self>) {
+        if let Some(h) = self.window {
+            if h.update(cx, |_, w, _| w.is_window_active())
+                .unwrap_or(false)
+            {
+                let _ = h.update(cx, |_, w, _| w.remove_window());
+                self.window = None;
+                return;
+            }
+            if h.update(cx, |_, w, _| w.activate_window()).is_ok() {
+                return;
+            }
+            self.window = None; // dead handle — reopen below
+        }
+        self.open_bar(cx);
+    }
+
+    /// Hide the bar (Esc / its close path).
+    pub fn hide_bar(&mut self, cx: &mut Context<Self>) {
+        if let Some(h) = self.window.take() {
+            let _ = h.update(cx, |_, w, _| w.remove_window());
+        }
+    }
+
+    /// Open (or reopen) the bar window over the shared `BarState`.
+    fn open_bar(&mut self, cx: &mut Context<Self>) {
+        let bounds = Bounds::centered(None, size(px(680.0), px(420.0)), cx);
+        let bar = self.bar.clone();
+        let shell = cx.entity();
+        let task = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: None,
+                focus: true,
+                is_movable: true,
+                is_resizable: false,
+                app_id: Some("oxidean.oxdive.bar".into()),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let prompt = cx.new(PromptInput::new);
+                let focus = prompt.read(cx).focus.clone();
+                window.focus(&focus, cx);
+                cx.new(|cx| BarView::new(bar.clone(), prompt, shell.clone(), cx))
+            },
+        );
+        cx.spawn(async move |weak, cx| match task.await {
+            Ok(h) => {
+                let _ = weak.update(cx, |s, _| s.window = Some(h.into()));
+            }
+            Err(e) => tracing::warn!("bar window open failed: {e}"),
+        })
+        .detach();
+    }
+
+    /// Prompt submitted with a live session running — the prompt row
+    /// doubles as the `ask` input (Ask cards resolved by the view);
+    /// anything else is noted as a user line. Real steering lands in
+    /// WI-0010.
+    pub fn submit_prompt(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.session.is_some() {
+            self.bar.update(cx, |b, _| {
+                b.warn_line("session running — mid-run steering lands in WI-0010");
+            });
+        } else {
+            self.start_session(text.to_string(), cx);
+        }
+    }
+
+    /// Stop button → synthetic `Chord(1)` into the session proxy — the
+    /// same halt path as the real hotkey (bar-shell-topology ADR).
+    /// Send on a task so a full channel applies backpressure instead
+    /// of dropping the stop.
+    pub fn stop_session(&mut self, cx: &mut Context<Self>) {
+        if let Some(h) = &self.session {
+            let tx = h.proxy_tx.clone();
+            cx.spawn(async move |_, _| {
+                let _ = tx.send(InputEvent::Chord(1)).await;
+            })
+            .detach();
+        }
+    }
+
+    /// Spawn the session thread + overlay surface + done-watcher.
+    fn start_session(&mut self, text: String, cx: &mut Context<Self>) {
+        let cfg = shell_cfg();
+        let (proxy_tx, proxy_rx) = mpsc::channel(64);
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let (overlay, overlay_rx) = GpuiOverlay::channel();
+        let surface = open_overlay(cx, self.displays.clone(), self.kind, overlay_rx)
+            .map_err(|e| tracing::warn!("overlay unavailable: {e}"))
+            .ok();
+        let sink = self.sink.clone();
+        let task = text.clone();
+        std::thread::spawn(move || {
+            let r = crate::run_session_with_sink(cfg, task, overlay, sink, Some(proxy_rx));
+            let _ = done_tx.send(r);
+        });
+        self.bar.update(cx, |b, _| b.user_submit(&text));
+
+        // Done-watcher owns the surface — on session end it closes the
+        // overlay windows, then dropping it cancels drainer/ticker.
+        let watcher = cx.spawn(async move |weak, cx| {
+            let mut surface = surface;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                let done = match done_rx.try_recv() {
+                    Ok(r) => {
+                        if let Err(e) = &r {
+                            tracing::warn!("session ended: {e}");
+                        }
+                        Some(Ok(r))
+                    }
+                    // Session thread died without reporting (panic or
+                    // send failure) — same teardown path.
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        Some(Err("session thread ended without a status".to_string()))
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                };
+                let Some(done) = done else { continue };
+                if let Some(surface) = surface.take() {
+                    cx.update(|cx| surface.close_windows(cx));
+                }
+                weak.update(cx, |s, cx| {
+                    s.session = None;
+                    s.bar.update(cx, |b, _| {
+                        b.session_ended();
+                        match &done {
+                            Ok(Err(e)) => b.warn_line(&format!("session error: {e}")),
+                            Err(msg) => b.warn_line(msg),
+                            Ok(Ok(())) => {}
+                        }
+                    });
+                })
+                .ok();
+                break;
+            }
+        });
+        self.session = Some(SessionHandle {
+            proxy_tx,
+            _watcher: watcher,
+        });
+    }
+}
+
+/// Session config for shell sessions — env-driven (OXDIVE_*).
+fn shell_cfg() -> SessionCfg {
+    let mut cfg = SessionCfg {
+        provider_id: std::env::var("OXDIVE_PROVIDER").unwrap_or_else(|_| "openai-compat".into()),
+        model: std::env::var("OXDIVE_MODEL").ok(),
+        base_url: std::env::var("OXDIVE_BASE_URL").ok(),
+        extra: serde_json::Map::new(),
+    };
+    if std::env::var("OXDIVE_VISION").is_ok_and(|v| v == "1" || v == "true") {
+        cfg.extra.insert("vision".into(), true.into());
+    }
+    cfg
+}
+
+#[cfg(test)]
+mod tests {
+    //! Display-requiring bar test — same subprocess pattern as
+    //! `overlay_probe_subprocess` (GPUI needs the real main thread).
+
+    #[test]
+    #[ignore = "needs a real display — OXDIVE_TEST_DISPLAY=1"]
+    fn bar_probe_subprocess() {
+        if std::env::var_os("OXDIVE_TEST_DISPLAY").is_none() {
+            return;
+        }
+        let exe = std::env::current_exe().unwrap();
+        let bin = exe
+            .parent()
+            .and_then(|p| p.parent())
+            .map(|p| p.join("oxdive"))
+            .filter(|p| p.exists())
+            .unwrap_or(exe);
+        let out = std::process::Command::new(bin)
+            .arg("bar-probe")
+            .env("OXDIVE_TEST_DISPLAY", "1")
+            .output()
+            .expect("spawn bar-probe");
+        assert!(
+            out.status.success(),
+            "bar-probe failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

@@ -2,9 +2,9 @@
   "schema_version": 1,
   "id": "WI-0004",
   "title": "Floating bar UI: summon, prompt field, session view, stop/pause",
-  "state": "planning",
+  "state": "shipping",
   "profile": "normal",
-  "current_stage": "planning",
+  "current_stage": "shipping",
   "created_at": "2026-12-15T15:22:14Z",
-  "updated_at": "2026-12-15T18:54:17Z"
+  "updated_at": "2026-12-15T19:18:33Z"
 }

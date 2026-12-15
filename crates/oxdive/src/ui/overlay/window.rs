@@ -12,8 +12,8 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, AppContext, Bounds, Entity, Task, TaskExt, Window, WindowBounds, WindowKind,
-    WindowOptions, point, px, size,
+    App, AppContext, Bounds, Entity, Task, Window, WindowBounds, WindowKind, WindowOptions, point,
+    px, size,
 };
 use oxdive_core::Result;
 use oxdive_core::computer::DisplayInfo;
@@ -43,11 +43,26 @@ pub fn backend_for(kind: &SessionKind) -> Option<OverlayBackend> {
 }
 
 /// Live overlay surface: keeps the drainer/ticker tasks + window handles
-/// alive. Dropping it tears the overlay down.
+/// alive. Dropping it cancels the tasks (gpui `Task` drop = cancel);
+/// `close_windows` removes the windows (session-end teardown).
 pub struct OverlaySurface {
     pub scene: Entity<OverlayScene>,
+    /// Per-display window handles (filled by the collector task) —
+    /// for session-end teardown.
+    pub windows: std::sync::Arc<std::sync::Mutex<Vec<gpui::AnyWindowHandle>>>,
     _drainer: Task<()>,
     _ticker: Task<()>,
+    _collector: Task<()>,
+}
+
+impl OverlaySurface {
+    /// Close every overlay window (called on session end — the App
+    /// keeps running, only the surface goes away).
+    pub fn close_windows(&self, cx: &mut App) {
+        for h in self.windows.lock().unwrap().drain(..) {
+            let _ = h.update(cx, |_, w, _| w.remove_window());
+        }
+    }
 }
 
 /// Open one overlay window per display and start the op drainer +
@@ -93,20 +108,36 @@ pub fn open_overlay(
     let backend = backend_for(&kind).ok_or_else(|| {
         oxdive_core::Error::Unsupported(format!("no overlay backend for {kind:?}"))
     })?;
+    let windows = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut open_tasks = Vec::new();
     for d in &displays {
         let opts = window_options(d, backend);
         let scene_view = scene.clone();
         let d2 = *d;
-        cx.open_window(opts, move |window, cx| {
+        open_tasks.push(cx.open_window(opts, move |window, cx| {
             apply_click_through(window, backend);
             cx.new(|cx| OverlayView::new(scene_view.clone(), d2, cx))
-        })
-        .detach_and_log_err(cx);
+        }));
     }
+    // open_window hands back Task<WindowHandle> — a held collector
+    // awaits them into `windows` (dropping the task would cancel it).
+    let collector = {
+        let windows = windows.clone();
+        cx.spawn(async move |_cx| {
+            for t in open_tasks {
+                match t.await {
+                    Ok(h) => windows.lock().unwrap().push(h.into()),
+                    Err(e) => tracing::warn!("overlay window open failed: {e}"),
+                }
+            }
+        })
+    };
     Ok(OverlaySurface {
         scene,
+        windows,
         _drainer: drainer,
         _ticker: ticker,
+        _collector: collector,
     })
 }
 
