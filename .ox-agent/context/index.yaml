@@ -1,6 +1,10 @@
 schema_version: 1
-generated_at: "2026-12-15T15:22:06Z"
+generated_at: "2026-12-15T15:33:50Z"
 files:
+    - path: context/decisions/language-and-ui.md
+      sha256: 75941af681bc9aa163c7fefdfa335f4bfbfc1dacdfa84618e4fd5e03be32a871
+      bytes: 2306
+      kind: decision
     - path: context/project.yaml
       sha256: afdccea9b2c2269d478518e4a2f70761db290206e1bb08f3873a361f2fc22675
       bytes: 553
@@ -21,3 +25,7 @@ files:
       sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
       bytes: 2212
       kind: spec
+    - path: context/standards/tech-stack.md
+      sha256: 42f000931f9e217adb89991b3adb65d00a4d39ef3bae03d4fc2850bf21bd1f39
+      bytes: 3703
+      kind: standard
