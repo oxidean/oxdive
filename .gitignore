@@ -1,0 +1,21 @@
+# Binaries / build output
+/oxdive
+/dist/
+/build/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Go
+*.test
+*.out
+vendor/
+
+# Wails / frontend
+frontend/node_modules/
+frontend/dist/
+
+# OS noise
+.DS_Store
+Thumbs.db
