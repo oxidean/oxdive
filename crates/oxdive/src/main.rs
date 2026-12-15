@@ -589,6 +589,7 @@ fn run_session_parts(
                 Box::new(provider::acp::AcpProvider::new(&cfg)?)
             }
             "devin-cloud" => Box::new(provider::devin_cloud::DevinCloudProvider),
+            "gui-model" => Box::new(provider::guimodel::GuiModelProvider),
             other => {
                 return Err(oxdive_core::Error::Unsupported(format!(
                     "provider {other} not implemented"

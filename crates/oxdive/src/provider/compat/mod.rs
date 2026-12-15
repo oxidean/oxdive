@@ -1,12 +1,12 @@
 //! OpenAI-compatible chat-completions provider — Ollama, Ninfer,
 //! LiteLLM, vLLM, LM Studio, OpenAI (`context/decisions/compat-*.md`).
 
-mod history;
-mod sse;
+pub(crate) mod history;
+pub(crate) mod sse;
 #[cfg(test)]
 mod tests;
 mod tools;
-mod wire;
+pub(crate) mod wire;
 
 use std::collections::VecDeque;
 use std::sync::Arc;

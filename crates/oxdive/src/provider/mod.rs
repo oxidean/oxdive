@@ -15,6 +15,4 @@ pub mod devin_cloud;
 
 /// GUI-model adapter — UI-TARS-2/OpenCUA native action-format parsing.
 /// WI-0013.
-pub mod guimodel {
-    // WI-0013 lands the implementation.
-}
+pub mod guimodel;
