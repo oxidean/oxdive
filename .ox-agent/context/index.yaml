@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T20:25:22Z"
+generated_at: "2026-12-15T21:03:22Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -64,6 +64,14 @@ files:
     - path: context/decisions/delegated-overlay.md
       sha256: 2823103bdb655051bacb31f8be04cb5e597173490186d9826383673817f2a625
       bytes: 1021
+      kind: decision
+    - path: context/decisions/delegated-poll-synthesis.md
+      sha256: ff058d679a4cc9f88c5c9c199d0b81b8a91a05c78b2df48c69174d416b7d4026
+      bytes: 2221
+      kind: decision
+    - path: context/decisions/devin-cloud-delegated-sessions.md
+      sha256: 6f797db90fa67e5eae724ad9e49b818d1a110f3bbebdcece851ad2006bf061fd
+      bytes: 2724
       kind: decision
     - path: context/decisions/executor-dispatch.md
       sha256: 5909aec5bb26c298f482c7920a22ecac005a5019f7c9e73bb0bc5b4331d41f6f
