@@ -45,7 +45,9 @@ Holds `{cfg, session_id: Mutex<Option<String>>, tx/rx channel pair,
 poll_task: AbortHandle-ish, create_fut latch}`.
 
 - `prompt(p)` — first call: `POST {api_base}/v3/organizations/{org}/sessions`
-  `{prompt: p.text, repos?, max_acu_limit?}` → store `session_id`, spawn
+  `{prompt: p.text, repos?, max_acu_limit?}` — when
+  `extra["instructions"]` is set (WI-0010), `prompt` becomes
+  `[User instructions]\n{instructions}\n\n{p.text}` → store `session_id`, spawn
   poll task, `Status(Thinking)` + `Chunk("delegated to Devin Cloud
   session {id}")`. **Subsequent `prompt()` calls degrade to `steer`.**
   `p.observation`/`p.results` ignored (documented).
