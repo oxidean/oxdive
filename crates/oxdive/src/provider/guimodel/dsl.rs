@@ -51,10 +51,13 @@ fn read_point(raw: &str) -> Result<(f64, f64)> {
         .replace("</point>", "")
         .replace(['(', ')', '[', ']'], " ")
         .replace(',', " ");
-    let n: Vec<f64> = t
-        .split_whitespace()
-        .filter_map(|s| s.parse::<f64>().ok())
-        .collect();
+    let mut n = Vec::new();
+    for tok in t.split_whitespace() {
+        match tok.parse::<f64>() {
+            Ok(v) if v.is_finite() => n.push(v),
+            _ => return Err(Error::Provider(format!("bad coord token {tok:?}"))),
+        }
+    }
     if n.len() >= 4 {
         // box → center
         Ok(((n[0] + n[2]) / 2.0, (n[1] + n[3]) / 2.0))
@@ -113,7 +116,7 @@ fn unescape(raw: &str) -> String {
 
 /// kwargs slice: `name='value'` pairs — value may span anything up to
 /// the next `, name=` or the closing paren.
-fn kwargs(s: &str) -> Vec<(String, String)> {
+fn kwargs(s: &str) -> Result<Vec<(String, String)>> {
     let mut out = Vec::new();
     let b = s.as_bytes();
     let mut i = 0;
@@ -158,12 +161,12 @@ fn kwargs(s: &str) -> Vec<(String, String)> {
         }
         i = j + 1;
     }
-    out
+    Ok(out)
 }
 
 /// One `op(...)` call → Action (or terminal marker).
 fn op_to_action(name: &str, args: &str, scale: f64) -> Result<Option<Action>> {
-    let kw = kwargs(args);
+    let kw = kwargs(args)?;
     let get = |n: &str| kw.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
     let pt = |n: &str| -> Result<Option<Target>> {
         match get(n) {
@@ -319,7 +322,7 @@ pub fn parse(text: &str, scale: f64) -> Result<Parsed> {
         i += 1;
         match name {
             "finished" => {
-                let kw = kwargs(args);
+                let kw = kwargs(args)?;
                 let c = kw
                     .iter()
                     .find(|(k, _)| k == "content")
@@ -426,6 +429,18 @@ mod tests {
         assert!(parse("Action: press_home()", 1.0).is_err());
         assert!(parse("just text", 1.0).is_err());
         assert!(parse("Action: click(point='x')", 1.0).is_err());
+    }
+
+    #[test]
+    fn rejects_nonfinite_and_garbage_coords() {
+        assert!(parse("Action: click(point='<point>nan nan</point>')", 1.0).is_err());
+        assert!(parse("Action: click(point='<point>inf 5</point>')", 1.0).is_err());
+        assert!(parse("Action: click(point='see 5 7')", 1.0).is_err());
+    }
+
+    #[test]
+    fn unterminated_string_rejects() {
+        assert!(parse("Action: type(content='abc", 1.0).is_err());
     }
 
     #[test]

@@ -32,7 +32,7 @@ Action: ...
 
 click(point='<point>x1 y1</point>')
 left_double(point='<point>x1 y1</point>')
-right_double(point='<point>x1 y1</point>')
+right_single(point='<point>x1 y1</point>')
 drag(start_point='<point>x1 y1</point>', end_point='<point>x2 y2</point>')
 hotkey(key='ctrl c') # Split keys with a space and use lowercase. Also, do not use more than 3 keys in one hotkey action.
 type(content='xxx') # Use escape characters \\', \\", and \\n in content part to ensure we can parse the content in normal python string format. If you want to submit your input, use \\n at the end of content.
@@ -57,7 +57,7 @@ struct GuiModelCfg {
 }
 
 impl GuiModelCfg {
-    fn from(cfg: &SessionCfg) -> Self {
+    fn from(cfg: &SessionCfg) -> Result<Self> {
         let ex = &cfg.extra;
         let num = |k: &str, d: u32| {
             ex.get(k)
@@ -65,7 +65,14 @@ impl GuiModelCfg {
                 .map(|v| v as u32)
                 .unwrap_or(d)
         };
-        Self {
+        if let Some(t) = ex.get("gui_model.template").and_then(|v| v.as_str()) {
+            if t != "doubao" {
+                return Err(Error::Unsupported(format!(
+                    "gui_model.template {t:?} — only \"doubao\" is implemented"
+                )));
+            }
+        }
+        Ok(Self {
             model: cfg.model.clone().unwrap_or_else(|| "ui-tars-1.5-7b".into()),
             base_url: cfg
                 .base_url
@@ -77,7 +84,7 @@ impl GuiModelCfg {
                 .map(String::from),
             max_steps: num("gui_model.max_steps", 50),
             image_max_w: num("gui_model.image_max_w", 1000),
-        }
+        })
     }
 }
 
@@ -86,7 +93,13 @@ struct Shared {
     task: String,
     steps: u32,
     cancelled: bool,
-    retry_used: bool,
+    /// A terminal event already emitted — prompt/steer/turn must not
+    /// emit or POST again (no zombie turns, no duplicate Done).
+    done: bool,
+    /// `call_user` parked the session — the next steer resumes it.
+    paused_for_user: bool,
+    /// Coord scale of the last pushed frame — resume turns reuse it.
+    last_scale: f64,
     /// (op-signature) repeat guard — last action's name+coords.
     last_sig: Option<String>,
     repeats: u32,
@@ -115,7 +128,9 @@ impl Provider for GuiModelProvider {
                 task: String::new(),
                 steps: 0,
                 cancelled: false,
-                retry_used: false,
+                done: false,
+                paused_for_user: false,
+                last_scale: 1.0,
                 last_sig: None,
                 repeats: 0,
                 in_flight: false,
@@ -124,7 +139,7 @@ impl Provider for GuiModelProvider {
                 .timeout(std::time::Duration::from_secs(120))
                 .build()
                 .map_err(|e| Error::Other(e.into()))?,
-            cfg: Arc::new(GuiModelCfg::from(&cfg)),
+            cfg: Arc::new(GuiModelCfg::from(&cfg)?),
             tx,
             rx: Mutex::new(Some(rx)),
         }))
@@ -166,13 +181,13 @@ fn display_w(obs: &Observation) -> u32 {
 }
 
 /// Build the per-turn user message: steer/results text + frame part.
-fn user_turn(p: &Prompt, cfg: &GuiModelCfg) -> (ChatMessage, f64) {
+fn user_turn(p: &Prompt, cfg: &GuiModelCfg, first: bool) -> (ChatMessage, f64) {
     let mut parts = Vec::new();
     let mut text = String::new();
     if let Some(rs) = &p.results {
         for r in rs {
             text.push_str(&format!(
-                "step result {}: {} — {}\n",
+                "last action {}: {} — {}\n",
                 r.call_id,
                 if r.ok { "ok" } else { "failed" },
                 r.summary
@@ -180,7 +195,12 @@ fn user_turn(p: &Prompt, cfg: &GuiModelCfg) -> (ChatMessage, f64) {
         }
     }
     if !p.text.is_empty() {
-        text.push_str(&format!("user steers: {}\n", p.text));
+        if first {
+            text.push_str(&p.text);
+            text.push('\n');
+        } else {
+            text.push_str(&format!("user steers: {}\n", p.text));
+        }
     }
     let mut scale = 1.0;
     if let Some(o) = &p.observation {
@@ -198,6 +218,13 @@ fn user_turn(p: &Prompt, cfg: &GuiModelCfg) -> (ChatMessage, f64) {
         parts.push(Part::text("(no change)".into()));
     }
     (ChatMessage::user_parts(parts), scale)
+}
+
+/// True when the shared state already swallowed a terminal — turn()
+/// checks this under the lock before every emit so cancel/Done racing
+/// a live POST suppresses any post-terminal events.
+fn dead(s: &Shared) -> bool {
+    s.cancelled || s.done
 }
 
 async fn emit(tx: &mpsc::Sender<Event>, ev: Event) {
@@ -224,10 +251,8 @@ async fn post_turn(
         .await
         .map_err(|e| Error::Provider(e.to_string()))?;
     if !status.is_success() {
-        return Err(Error::Provider(format!(
-            "gui-model HTTP {status}: {}",
-            &v.to_string()[..v.to_string().len().min(300)]
-        )));
+        let body: String = v.to_string().chars().take(300).collect();
+        return Err(Error::Provider(format!("gui-model HTTP {status}: {body}")));
     }
     v.pointer("/choices/0/message/content")
         .and_then(|c| c.as_str())
@@ -262,14 +287,31 @@ async fn turn(
         });
         match dsl::parse(&text, scale) {
             Ok(parsed) => {
+                if dead(&shared.lock().unwrap()) {
+                    break; // cancel/Done raced this POST — stay silent
+                }
                 if let Some(t) = &parsed.thought {
                     emit(&tx, Event::Chunk(t.clone())).await;
                 }
+                // batch first — actions precede the terminal event in
+                // channel order so the loop executes them first.
+                if !parsed.actions.is_empty() && (parsed.done.is_some() || parsed.call_user) {
+                    emit(
+                        &tx,
+                        Event::ActionBatch(ActionBatch {
+                            schema_version: oxdive_core::action::SCHEMA_VERSION,
+                            actions: parsed.actions.clone(),
+                        }),
+                    )
+                    .await;
+                }
                 if let Some(d) = parsed.done {
+                    shared.lock().unwrap().done = true;
                     emit(&tx, Event::Done { summary: d }).await;
                     break;
                 }
                 if parsed.call_user {
+                    shared.lock().unwrap().paused_for_user = true;
                     emit(&tx, Event::Chunk("🙋 agent asks for your help".into())).await;
                     emit(
                         &tx,
@@ -278,12 +320,15 @@ async fn turn(
                     .await;
                     break;
                 }
-                // repeat guard — same action signature 3× → Done
+                // repeat guard — structured signature over ALL actions
+                // (variant + coords), identical 3× in a row → drop the
+                // batch and Done ("stuck").
                 let sig = parsed
                     .actions
-                    .first()
-                    .map(|a| format!("{a:?}").chars().take(80).collect::<String>())
-                    .unwrap_or_default();
+                    .iter()
+                    .map(|a| format!("{a:?}").chars().take(60).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join("|");
                 let stuck = {
                     let mut s = shared.lock().unwrap();
                     if s.last_sig.as_deref() == Some(&sig) {
@@ -293,6 +338,7 @@ async fn turn(
                         s.last_sig = Some(sig);
                     }
                     if s.repeats >= 2 {
+                        s.done = true;
                         s.in_flight = false;
                         true
                     } else {
@@ -309,18 +355,19 @@ async fn turn(
                     .await;
                     return;
                 }
-                emit(
-                    &tx,
-                    Event::ActionBatch(ActionBatch {
-                        schema_version: oxdive_core::action::SCHEMA_VERSION,
-                        actions: parsed.actions,
-                    }),
-                )
-                .await;
+                if !parsed.actions.is_empty() {
+                    emit(
+                        &tx,
+                        Event::ActionBatch(ActionBatch {
+                            schema_version: oxdive_core::action::SCHEMA_VERSION,
+                            actions: parsed.actions,
+                        }),
+                    )
+                    .await;
+                }
                 break;
             }
             Err(e) if attempt == 0 => {
-                shared.lock().unwrap().retry_used = true;
                 shared
                     .lock()
                     .unwrap()
@@ -342,21 +389,37 @@ async fn turn(
 #[async_trait]
 impl Session for GuiModelSession {
     async fn prompt(&self, p: Prompt) -> Result<()> {
-        let (msg, scale) = user_turn(&p, &self.cfg);
+        let first;
         {
-            let mut s = self.shared.lock().unwrap();
+            let s = self.shared.lock().unwrap();
             if s.cancelled {
                 return Err(Error::Provider("session cancelled".into()));
             }
-            if s.messages.is_empty() {
+            if s.done {
+                return Ok(()); // terminal already emitted — no zombie turns
+            }
+            first = s.messages.is_empty();
+        }
+        let (msg, scale) = user_turn(&p, &self.cfg, first);
+        {
+            let mut s = self.shared.lock().unwrap();
+            if first {
                 // first turn — seed system template + task
                 s.task = p.text.clone();
                 s.messages.push(ChatMessage::system(
                     SYSTEM_TMPL.replace("{instruction}", &p.text),
                 ));
             }
+            s.messages.push(msg);
+            s.last_scale = scale;
+            if s.in_flight {
+                // a turn is already POSTing — the new message lands in
+                // history and is picked up by the next prompt call.
+                return Ok(());
+            }
             s.steps += 1;
             if s.steps > self.cfg.max_steps {
+                s.done = true;
                 let tx = self.tx.clone();
                 tokio::spawn(async move {
                     emit(
@@ -367,12 +430,6 @@ impl Session for GuiModelSession {
                     )
                     .await;
                 });
-                return Ok(());
-            }
-            s.messages.push(msg);
-            if s.in_flight {
-                // a turn is already POSTing — the new message lands in
-                // history and is picked up by the next prompt call.
                 return Ok(());
             }
             s.in_flight = true;
@@ -388,11 +445,43 @@ impl Session for GuiModelSession {
     }
 
     async fn steer(&self, text: String) -> Result<()> {
-        self.shared
-            .lock()
-            .unwrap()
-            .messages
-            .push(ChatMessage::user(format!("user steers: {text}")));
+        let scale;
+        {
+            let mut s = self.shared.lock().unwrap();
+            if s.cancelled {
+                return Err(Error::Provider("session cancelled".into()));
+            }
+            if s.done {
+                return Ok(());
+            }
+            if s.messages.is_empty() {
+                // steer before the first prompt — seed the template so
+                // the system role stays first in history.
+                s.task = text.clone();
+                s.messages.push(ChatMessage::system(
+                    SYSTEM_TMPL.replace("{instruction}", &text),
+                ));
+            }
+            s.messages
+                .push(ChatMessage::user(format!("user steers: {text}")));
+            if !s.paused_for_user || s.in_flight {
+                // normal steer — picked up by the next loop prompt().
+                return Ok(());
+            }
+            // resume after call_user — no batch will drive the next
+            // prompt() so the steer itself must spawn the turn.
+            s.paused_for_user = false;
+            s.steps += 1;
+            s.in_flight = true;
+            scale = s.last_scale;
+        }
+        tokio::spawn(turn(
+            self.shared.clone(),
+            self.http.clone(),
+            self.cfg.clone(),
+            self.tx.clone(),
+            scale,
+        ));
         Ok(())
     }
 
@@ -641,7 +730,7 @@ Action: click(point='<point>50 40</point>')"),
         // results text reached the model
         let reqs = server.received_requests().await.unwrap();
         let body = String::from_utf8_lossy(&reqs[1].body);
-        assert!(body.contains("step result"), "{body}");
+        assert!(body.contains("last action"), "{body}");
     }
 
     #[tokio::test]
@@ -671,5 +760,117 @@ Action: click(point='<point>50 40</point>')"),
         let reqs = server.received_requests().await.unwrap();
         let body = String::from_utf8_lossy(&reqs[1].body);
         assert!(body.contains("user steers: go back instead"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn steer_resumes_after_calluser_pause() {
+        // The critical deadlock path: call_user → Paused (no batch →
+        // no loop-driven prompt); the answering steer must spawn the
+        // resume turn itself. Model keeps returning call_user, so a
+        // second Paused proves the resume POST happened.
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(msg("Action: call_user()")))
+            .expect(2) // pause turn + resume turn
+            .mount(&server)
+            .await;
+        let p = GuiModelProvider;
+        let mut s = p.start(cfg(&format!("{}/v1", server.uri()))).await.unwrap();
+        let mut rx = s.take_events().unwrap();
+        s.prompt(Prompt {
+            text: "t".into(),
+            observation: Some(obs()),
+            results: None,
+        })
+        .await
+        .unwrap();
+        let mut pauses = 0;
+        for _ in 0..2 {
+            match next_ev(&mut rx).await {
+                Event::Status(oxdive_core::provider::SessionStatus::Paused) => pauses += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(pauses, 1);
+        // user answers → steer spawns the resume turn itself
+        s.steer("you are logged in now".into()).await.unwrap();
+        let mut second = false;
+        for _ in 0..2 {
+            match next_ev(&mut rx).await {
+                Event::Status(oxdive_core::provider::SessionStatus::Paused) => second = true,
+                _ => {}
+            }
+        }
+        assert!(second, "steer never resumed the session");
+        let reqs2 = server.received_requests().await.unwrap();
+        assert_eq!(reqs2.len(), 2);
+        let body = String::from_utf8_lossy(&reqs2[1].body);
+        assert!(
+            body.contains("user steers: you are logged in now"),
+            "{body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn prompt_after_done_spawns_no_turn() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(msg("Action: finished(content='d')")),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let p = GuiModelProvider;
+        let mut s = p.start(cfg(&format!("{}/v1", server.uri()))).await.unwrap();
+        let mut rx = s.take_events().unwrap();
+        s.prompt(Prompt {
+            text: "t".into(),
+            observation: Some(obs()),
+            results: None,
+        })
+        .await
+        .unwrap();
+        let _ = next_ev(&mut rx).await; // Done
+        // stray prompt after terminal → silently ignored, no POST
+        s.prompt(Prompt {
+            text: "more".into(),
+            observation: Some(obs()),
+            results: None,
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn actions_before_finished_still_execute() {
+        let server = MockServer::start().await;
+        reply(
+            &server,
+            msg("Action: click(point='<point>1 1</point>')
+finished(content='bye')"),
+        )
+        .await;
+        let p = GuiModelProvider;
+        let mut s = p.start(cfg(&format!("{}/v1", server.uri()))).await.unwrap();
+        let mut rx = s.take_events().unwrap();
+        s.prompt(Prompt {
+            text: "t".into(),
+            observation: Some(obs()),
+            results: None,
+        })
+        .await
+        .unwrap();
+        let mut seq = Vec::new();
+        for _ in 0..2 {
+            seq.push(match next_ev(&mut rx).await {
+                Event::ActionBatch(_) => "batch",
+                Event::Done { .. } => "done",
+                _ => "other",
+            });
+        }
+        assert_eq!(seq, ["batch", "done"]);
     }
 }
