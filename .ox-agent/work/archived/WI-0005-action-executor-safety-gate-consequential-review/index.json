@@ -2,9 +2,9 @@
   "schema_version": 1,
   "id": "WI-0005",
   "title": "Action executor + safety gate: consequential review, takeover detect, stop",
-  "state": "shipping",
+  "state": "archived",
   "profile": "normal",
   "current_stage": "shipping",
   "created_at": "2026-12-15T15:22:14Z",
-  "updated_at": "2026-12-15T17:05:46Z"
+  "updated_at": "2026-12-15T17:07:21Z"
 }

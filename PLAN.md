@@ -99,7 +99,7 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 | WI-2 | Computer substrate on **Linux** — X11 capture/input/hotkey first, Wayland portal+PipeWire best-effort | WI-1 | **shipped** (WI-0002) — `xcap` (XCB/PipeWire) + `enigo` XTest + `atspi`; `ashpd` portal for GNOME/KDE + `wl-cast` virtual-input on wlroots; WSLg dev loop |
 | WI-3 | Overlay annotations + agent cursor indicator | WI-2 | annotate/clear actions, hover-dismiss; always-on-top/click-through window-kind spike per backend |
 | WI-4 | Floating bar UI: summon, prompt field, session view, stop/pause | WI-2 | GPUI pinned; `gpui_platform` wayland+x11+font-kit features |
-| WI-5 | Action executor + safety gate (consequential review, takeover detect, stop) | WI-1,WI-2 | coordinate validation, action pacing knob |
+| WI-5 | Action executor + safety gate (consequential review, takeover detect, stop) | WI-1,WI-2 | **shipped** (WI-0005) — coordinate validation, action pacing knob |
 | WI-6 | compat provider + tool loop → **first working agent** | WI-2,WI-5 | Ollama/Ninfer/OpenAI via `reqwest`; capability probe |
 | WI-7 | Guide mode (annotate-only, no actuation) | WI-3,WI-6 | cheap after 6 |
 | WI-8 | ACP provider + MCP computer-tools server | WI-5 | `agent-client-protocol` (process+stdio) + `rmcp`; devin acp, hermes acp, codex… via registry config |
