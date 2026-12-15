@@ -71,18 +71,18 @@ WI-0003 overlay surface. Stop halts via the same path as `Chord(1)`.
 
 ## Acceptance criteria
 
-- [ ] `BarState` model ≥8 hermetic tests: chunk/status/warn ops,
+- [x] `BarState` model ≥8 hermetic tests: chunk/status/warn ops,
       transcript cap drop-oldest, pending review/ask resolution.
-- [ ] `BarUiSink` tests: ops land; review/ask oneshot resolves on
+- [x] `BarUiSink` tests: ops land; review/ask oneshot resolves on
       click-path; closed channel → safe defaults (false/"").
-- [ ] `PromptInput` single-line: char insert, backspace, caret move,
+- [x] `PromptInput` single-line: char insert, backspace, caret move,
       Enter submits, Esc hides — unit-testable pieces extracted
       (`edit`/`submit` helpers independent of IME plumbing).
-- [ ] Summon: `Chord(0)` toggles bar visibility; `Chord(1)` and the
+- [x] Summon: `Chord(0)` toggles bar visibility; `Chord(1)` and the
       stop button share the halt path into the session proxy.
-- [ ] Submitting a prompt spawns the session thread; transcript/status
+- [x] Submitting a prompt spawns the session thread; transcript/status
       render in-window; session end returns bar to Idle.
-- [ ] Overlay windows join the same `App` on session start.
-- [ ] Headless bare run exits with the `bar:false` message.
-- [ ] `cargo clippy -- -D warnings` clean on touched code; spec_impact
+- [x] Overlay windows join the same `App` on session start.
+- [x] Headless bare run exits with the `bar:false` message.
+- [x] `cargo clippy -- -D warnings` clean on touched code; spec_impact
       declared; env-gate convention followed for display tests.
