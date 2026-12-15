@@ -24,6 +24,12 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("mcp-serve") => {
+            if let Err(e) = mcp::cmd_serve(&args[1..]) {
+                eprintln!("mcp-serve failed: {e}");
+                std::process::exit(1);
+            }
+        }
         Some("bar-probe") => {
             // Debug/test aid: open the real bar shell on the main
             // thread, feed UiOps through BarUiSink, resolve a parked
@@ -472,6 +478,9 @@ fn run_session_parts(
     rt.block_on(async move {
         let provider: Box<dyn Provider> = match cfg.provider_id.as_str() {
             "openai-compat" => Box::new(provider::compat::CompatProvider),
+            id if id == "acp" || id.starts_with("acp:") => {
+                Box::new(provider::acp::AcpProvider::new(&cfg)?)
+            }
             other => {
                 return Err(oxdive_core::Error::Unsupported(format!(
                     "provider {other} not implemented"

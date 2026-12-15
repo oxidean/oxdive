@@ -25,7 +25,7 @@ reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"] }
 base64 = "0.22"
 agent-client-protocol = { version = "5", features = ["process", "stdio"] }
 agent-client-protocol-rmcp = "5"
-rmcp = { version = "3", features = ["server", "client", "transport-io"] }
+rmcp = { version = "3", features = ["server", "client", "transport-io", "elicitation", "schemars"] }
 xcap = "0.10"
 enigo = { version = "0.6", features = ["wayland"] }
 xa11y = "0.16"

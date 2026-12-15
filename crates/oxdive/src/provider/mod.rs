@@ -7,9 +7,7 @@ pub mod compat;
 
 /// ACP adapter — `devin acp`, `hermes acp`, codex, claude, gemini via the
 /// agent-client-protocol SDK + rmcp bridge. WI-0008.
-pub mod acp {
-    // WI-0008 lands the implementation.
-}
+pub mod acp;
 
 /// Devin Cloud REST adapter — delegated sessions + status surfacing.
 /// WI-0009.
