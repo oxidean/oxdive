@@ -2,8 +2,9 @@
   "schema_version": 1,
   "id": "WI-0002",
   "title": "Computer substrate on Linux: X11 capture/input/hotkey, Wayland portal best-effort",
-  "state": "intake",
+  "state": "planning",
   "profile": "normal",
-  "current_stage": "intake",
-  "created_at": "2026-12-15T15:22:14Z"
+  "current_stage": "planning",
+  "created_at": "2026-12-15T15:22:14Z",
+  "updated_at": "2026-12-15T16:16:35Z"
 }
