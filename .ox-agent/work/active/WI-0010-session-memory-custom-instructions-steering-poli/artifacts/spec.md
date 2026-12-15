@@ -89,25 +89,25 @@ pub fn read_session(dir: &Path, id: &str) -> Option<String>;
 
 ## Acceptance criteria
 
-1. Bar submit during a live session delivers `steer(text)` to the
+- [x] 1. Bar submit during a live session delivers `steer(text)` to the
    provider (journaled in `ScriptedSession` tests); FIFO order for
    multiple queued steers.
-2. Steer during gate review / takeover pause / acting — all reach the
+- [x] 2. Steer during gate review / takeover pause / acting — all reach the
    session (loop tests); queue full → warn, never panic/block.
-3. `run` + `shell` compile with `SessionInput`; substrate InputEvent
+- [x] 3. `run` + `shell` compile with `SessionInput`; substrate InputEvent
    path unchanged.
-4. `resolve_instructions` merges global+local with separator, trims,
+- [x] 4. `resolve_instructions` merges global+local with separator, trims,
    caps at 16k; missing files → empty → no `extra["instructions"]`.
-5. compat request body contains `## User instructions` when extra set
+- [x] 5. compat request body contains `## User instructions` when extra set
    (wiremock); devin-cloud create `prompt` prepends block.
-6. Every session writes `<id>.jsonl` (0700 dir / 0600 file); header +
+- [x] 6. Every session writes `<id>.jsonl` (0700 dir / 0600 file); header +
    event lines + footer on Done/Failed; GC keeps ≤50.
-7. `oxdive sessions list` prints recent sessions; `show <id>` dumps the
+- [x] 7. `oxdive sessions list` prints recent sessions; `show <id>` dumps the
    transcript; unknown id → clean error.
-8. Memory captures steers + asks + warns (tee sees UiOps).
-9. Full gate sweep green: `cargo test --workspace`, `clippy -D warnings`,
+- [x] 8. Memory captures steers + asks + warns (tee sees UiOps).
+- [x] 9. Full gate sweep green: `cargo test --workspace`, `clippy -D warnings`,
    `fmt --check`, `deny check`, `doc`, windows-core check.
-10. Loop tests cover: steer ordering, steer-during-held,
+- [x] 10. Loop tests cover: steer ordering, steer-during-held,
     closed-text-channel pend, memory-file footer on Failed.
 
 ## Non-goals
