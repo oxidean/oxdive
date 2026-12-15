@@ -22,7 +22,7 @@ pub struct FakeComputer {
 #[derive(Default)]
 struct FakeInner {
     caps: Mutex<ComputerCaps>,
-    observations: Mutex<VecDeque<anyhow::Result<Observation>>>,
+    observations: Mutex<VecDeque<crate::Result<Observation>>>,
     journal: Mutex<Vec<Action>>,
     /// Each `act` call pops one scripted batch response; empty → per-action Ok.
     scripted_acts: Mutex<VecDeque<Result<Vec<Outcome>, String>>>,
@@ -46,12 +46,16 @@ impl FakeComputer {
 
     /// Override the capability set (Wayland-degradation tests).
     pub fn set_caps(&self, caps: ComputerCaps) {
-        *self.inner.caps.lock().unwrap() = caps;
+        *self.inner.caps.lock().expect("fake mutex poisoned") = caps;
     }
 
     /// Queue an observation returned by the next `observe` call.
     pub fn push_observation(&self, obs: Observation) {
-        self.inner.observations.lock().unwrap().push_back(Ok(obs));
+        self.inner
+            .observations
+            .lock()
+            .expect("fake mutex poisoned")
+            .push_back(Ok(obs));
     }
 
     /// Queue an observation error.
@@ -60,7 +64,7 @@ impl FakeComputer {
             .observations
             .lock()
             .unwrap()
-            .push_back(Err(anyhow::anyhow!(msg.into())));
+            .push_back(Err(crate::Error::Substrate(msg.into())));
     }
 
     /// Make the next `act` call fail wholesale.
@@ -83,13 +87,17 @@ impl FakeComputer {
 
     /// Every action the substrate was asked to execute, in order.
     pub fn journal(&self) -> Vec<Action> {
-        self.inner.journal.lock().unwrap().clone()
+        self.inner
+            .journal
+            .lock()
+            .expect("fake mutex poisoned")
+            .clone()
     }
 }
 
 #[async_trait]
 impl Computer for FakeComputer {
-    async fn observe(&self, _hint: ObserveHint) -> anyhow::Result<Observation> {
+    async fn observe(&self, _hint: ObserveHint) -> crate::Result<Observation> {
         self.inner
             .observations
             .lock()
@@ -104,14 +112,20 @@ impl Computer for FakeComputer {
             })
     }
 
-    async fn act(&self, batch: &ActionBatch) -> anyhow::Result<Vec<Outcome>> {
+    async fn act(&self, batch: &ActionBatch) -> crate::Result<Vec<Outcome>> {
         self.inner
             .journal
             .lock()
             .unwrap()
             .extend(batch.actions.iter().cloned());
-        match self.inner.scripted_acts.lock().unwrap().pop_front() {
-            Some(Err(msg)) => Err(anyhow::anyhow!(msg)),
+        match self
+            .inner
+            .scripted_acts
+            .lock()
+            .expect("fake mutex poisoned")
+            .pop_front()
+        {
+            Some(Err(msg)) => Err(crate::Error::Substrate(msg)),
             Some(Ok(outcomes)) => Ok(outcomes),
             None => Ok(batch
                 .actions
@@ -128,7 +142,7 @@ impl Computer for FakeComputer {
     }
 
     fn capabilities(&self) -> ComputerCaps {
-        *self.inner.caps.lock().unwrap()
+        *self.inner.caps.lock().expect("fake mutex poisoned")
     }
 }
 
@@ -146,22 +160,31 @@ impl FakeOverlay {
 
     /// Op names in call order ("annotate", "clear", "emphasize").
     pub fn calls(&self) -> Vec<&'static str> {
-        self.calls.lock().unwrap().clone()
+        self.calls.lock().expect("fake mutex poisoned").clone()
     }
 }
 
 #[async_trait]
 impl Overlay for FakeOverlay {
-    async fn annotate(&self, _args: &AnnotateArgs) -> anyhow::Result<()> {
-        self.calls.lock().unwrap().push("annotate");
+    async fn annotate(&self, _args: &AnnotateArgs) -> crate::Result<()> {
+        self.calls
+            .lock()
+            .expect("fake mutex poisoned")
+            .push("annotate");
         Ok(())
     }
-    async fn clear(&self) -> anyhow::Result<()> {
-        self.calls.lock().unwrap().push("clear");
+    async fn clear(&self) -> crate::Result<()> {
+        self.calls
+            .lock()
+            .expect("fake mutex poisoned")
+            .push("clear");
         Ok(())
     }
-    async fn emphasize(&self, _target: &Target) -> anyhow::Result<()> {
-        self.calls.lock().unwrap().push("emphasize");
+    async fn emphasize(&self, _target: &Target) -> crate::Result<()> {
+        self.calls
+            .lock()
+            .expect("fake mutex poisoned")
+            .push("emphasize");
         Ok(())
     }
 }

@@ -83,7 +83,7 @@ pub enum Event {
 pub trait Provider: Send + Sync {
     /// Start a session. The returned object's [`Session::take_events`]
     /// yields the bounded event stream exactly once.
-    async fn start(&self, cfg: SessionCfg) -> anyhow::Result<Box<dyn Session>>;
+    async fn start(&self, cfg: SessionCfg) -> crate::Result<Box<dyn Session>>;
 }
 
 /// A live provider session. Steering and cancel are first-class —
@@ -91,11 +91,11 @@ pub trait Provider: Send + Sync {
 #[async_trait]
 pub trait Session: Send {
     /// Send the initial (or next) instruction.
-    async fn prompt(&self, prompt: Prompt) -> anyhow::Result<()>;
+    async fn prompt(&self, prompt: Prompt) -> crate::Result<()>;
     /// Redirect mid-run without cancelling.
-    async fn steer(&self, text: String) -> anyhow::Result<()>;
+    async fn steer(&self, text: String) -> crate::Result<()>;
     /// Stop the session (Esc×2 path).
-    async fn cancel(&self) -> anyhow::Result<()>;
+    async fn cancel(&self) -> crate::Result<()>;
     /// Take the bounded event receiver — callable once; subsequent calls
     /// return `None`. Bounded size + producer-side coalescing is the
     /// backpressure contract.

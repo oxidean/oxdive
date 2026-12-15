@@ -9,6 +9,30 @@
 
 #![warn(missing_docs)]
 
+/// The crate's error type — typed so implementers can match on failure
+/// layers; `Other` preserves anyhow ergonomics via `#[from]`.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Transport-level failure (HTTP, stdio, WebRTC, ...).
+    #[error("transport: {0}")]
+    Transport(String),
+    /// Provider-side failure (model, session, auth).
+    #[error("provider: {0}")]
+    Provider(String),
+    /// Substrate-side failure (capture, input, AX).
+    #[error("substrate: {0}")]
+    Substrate(String),
+    /// The backend cannot perform the requested operation.
+    #[error("unsupported: {0}")]
+    Unsupported(String),
+    /// Anything else.
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+/// Convenience alias.
+pub type Result<T> = std::result::Result<T, Error>;
+
 pub mod action;
 pub mod computer;
 pub mod executor;

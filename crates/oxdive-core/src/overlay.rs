@@ -11,9 +11,9 @@ use crate::action::{AnnotateArgs, Target};
 #[async_trait]
 pub trait Overlay: Send + Sync {
     /// Draw an annotation per the args (shape, target, ttl, text).
-    async fn annotate(&self, args: &AnnotateArgs) -> anyhow::Result<()>;
+    async fn annotate(&self, args: &AnnotateArgs) -> crate::Result<()>;
     /// Remove all annotations.
-    async fn clear(&self) -> anyhow::Result<()>;
+    async fn clear(&self) -> crate::Result<()>;
     /// Pulse the agent cursor at a target (attention cue, no annotation).
-    async fn emphasize(&self, target: &Target) -> anyhow::Result<()>;
+    async fn emphasize(&self, target: &Target) -> crate::Result<()>;
 }

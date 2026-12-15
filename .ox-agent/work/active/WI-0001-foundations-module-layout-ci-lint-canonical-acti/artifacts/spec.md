@@ -71,12 +71,17 @@ pub enum Action {
 }                             // payload; adapters needing raw keep it
                               // pre-deserialization
 
-pub enum Target { Point { display_id: u32, x: i32, y: i32 },
-                  Ax(AxSelector) }
+pub enum Target { Ax(AxSelector),          // untagged: Ax tried first —
+                  Point { display_id: u32, x: i32, y: i32 } }  // a payload
+                  // carrying both selector fields and stray x/y resolves Ax
 pub struct AxSelector { pub role: String, pub name: Option<String>,
                         pub path: Option<Vec<String>>,
                         pub bounds_hint: Option<Rect> }
 ```
+
+`Key` accepts a combo string ("ctrl+shift+t") split on `+`; `"+"` alone is
+the literal plus key, a single segment is a literal key, and an empty key
+is rejected.
 
 Every action exposes `consequential: bool` (field on pointer/type/key
 variants; `request_permission` is always consequential; annotate/observ-
@@ -121,6 +126,19 @@ pub enum Event { Chunk(String), ActionBatch(ActionBatch),
 coalescing policy on the producer side — the compat loop coalesces
 `Chunk`s and drops stale `Frame` payloads only, never actions).
 
+### Errors (`oxdive-core::Error`)
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum Error { Transport(String), Provider(String), Substrate(String),
+                 Unsupported(String), Other(#[from] anyhow::Error) }
+pub type Result<T> = std::result::Result<T, Error>;
+```
+
+One crate-level error type shared by every contract surface — adapters
+map their native errors into the matching variant; `Other` keeps the
+door open without widening the enum.
+
 ### Executor (`oxdive-core::executor`)
 
 ```rust
@@ -128,15 +146,25 @@ pub struct Executor<C: Computer, O: Overlay> { computer: C, overlay: O }
 impl Executor {
     pub async fn run_batch(&self, batch: &ActionBatch) -> Vec<ExecRecord>;
 }
+pub enum ExecRecord { Executed { index, ok, error },       // ran (or failed)
+                      Control { index, action },           // AskUser | Done
+                      NeedsReview { index, action, reason } }
 pub trait Overlay { /* annotate/clear/pointer_emphasis — stub trait,
                        real impl WI-0003 */ }
 ```
 
-Dispatch rules: overlay variants route to `O`; all others to
-`computer.act()`; `consequential` actions split the batch — executor
-stops at the first consequential action and returns
-`ExecRecord::NeedsReview` for it and everything after (the WI-5 gate
-consumes this signal; no review UX exists yet).
+Dispatch rules: overlay variants route to `O`; `AskUser`/`Done` are
+control-plane — they produce `ExecRecord::Control` and never reach the
+substrate; all other variants go to `computer.act()`. Contiguous
+substrate-bound actions accumulate into one `act` call, flushed before
+the next overlay/control op so temporal order matches batch order.
+Outcome mapping is **positional**: the i-th `Outcome` answers the i-th
+action submitted to that `act` call — missing outcomes produce fail-safe
+error records, extra outcomes are dropped (`Outcome.index` is a
+substrate-side echo field, not the mapping key). `consequential` actions
+split the batch — executor stops at the first consequential action and
+returns `ExecRecord::NeedsReview` for it and everything after (the WI-5
+gate consumes this signal; no review UX exists yet).
 
 ### FakeComputer
 

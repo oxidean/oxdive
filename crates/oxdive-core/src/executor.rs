@@ -3,8 +3,9 @@
 //! stop-at-consequential contract (`context/decisions/executor-dispatch.md`).
 //! The WI-5 safety gate consumes [`ExecRecord::NeedsReview`].
 
+use crate::Result;
 use crate::action::{Action, ActionBatch};
-use crate::computer::Computer;
+use crate::computer::{Computer, FrameDiff, Outcome};
 use crate::overlay::Overlay;
 
 /// Per-action result of [`Executor::run_batch`], aligned to batch index.
@@ -18,6 +19,16 @@ pub enum ExecRecord {
         ok: bool,
         /// Error detail when `ok` is false.
         error: Option<String>,
+        /// Post-action screen diff the backend returned, if any.
+        diff: Option<FrameDiff>,
+    },
+    /// A control-plane action (`AskUser`, `Done`) — never sent to the
+    /// substrate; the session loop consumes it.
+    Control {
+        /// Index into the original batch.
+        index: usize,
+        /// The control action.
+        action: Action,
     },
     /// Held at the safety-gate boundary — the action (and everything
     /// after it in the batch) did not execute. WI-0005's gate consumes
@@ -34,12 +45,15 @@ impl ExecRecord {
     /// Index into the original batch this record answers for.
     pub fn index(&self) -> usize {
         match self {
-            ExecRecord::Executed { index, .. } | ExecRecord::NeedsReview { index, .. } => *index,
+            ExecRecord::Executed { index, .. }
+            | ExecRecord::Control { index, .. }
+            | ExecRecord::NeedsReview { index, .. } => *index,
         }
     }
 }
 
-/// Dispatches canonical actions between the overlay and the substrate.
+/// Dispatches canonical actions between the overlay and the substrate,
+/// preserving batch order.
 pub struct Executor<C: Computer, O: Overlay> {
     computer: C,
     overlay: O,
@@ -51,22 +65,23 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
         Self { computer, overlay }
     }
 
-    /// Run a batch: overlay variants route to the overlay; everything
-    /// else goes to the substrate in one `act` call. The first
-    /// `consequential` action splits the batch — it and every later
-    /// action return `NeedsReview` unexecuted.
+    /// Run a batch preserving emission order. Contiguous substrate-bound
+    /// actions accumulate into one `act` call; the segment is flushed
+    /// before the next overlay/control op, so temporal order matches
+    /// batch order. The first `consequential` action splits the batch —
+    /// it and every later action return `NeedsReview` unexecuted.
+    ///
+    /// Outcome mapping is **positional**: the i-th [`Outcome`] answers the
+    /// i-th action submitted to that `act` call. Missing outcomes produce
+    /// fail-safe error records; extra outcomes are dropped.
     pub async fn run_batch(&self, batch: &ActionBatch) -> Vec<ExecRecord> {
-        // Find the consequential boundary first.
         let stop = batch
             .actions
             .iter()
             .position(|a| a.consequential())
             .unwrap_or(batch.actions.len());
 
-        // One record slot per action, filled in original order at the end.
         let mut slots: Vec<Option<ExecRecord>> = (0..batch.actions.len()).map(|_| None).collect();
-
-        // Everything at/after the boundary is held for review.
         for (off, a) in batch.actions[stop..].iter().enumerate() {
             slots[stop + off] = Some(ExecRecord::NeedsReview {
                 index: stop + off,
@@ -74,112 +89,132 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
             });
         }
 
-        // Dispatch the prefix: overlay ops inline, substrate ops batched.
-        let mut substrate_batch = ActionBatch {
-            schema_version: batch.schema_version,
-            actions: Vec::new(),
-        };
-        let mut substrate_count = 0usize;
+        // Segmented dispatch: pending substrate ops accumulate, flush at
+        // each overlay/control boundary and at the end.
+        let mut pending: Vec<Action> = Vec::new();
+        let mut pending_idx: Vec<usize> = Vec::new();
 
         for (i, action) in batch.actions[..stop].iter().enumerate() {
             match action {
                 Action::Annotate(args) => {
+                    self.flush(&mut slots, &mut pending, &mut pending_idx).await;
                     slots[i] = Some(record(i, self.overlay.annotate(args).await));
                 }
                 Action::ClearAnnotations => {
+                    self.flush(&mut slots, &mut pending, &mut pending_idx).await;
                     slots[i] = Some(record(i, self.overlay.clear().await));
                 }
                 Action::PointerEmphasis(args) => {
+                    self.flush(&mut slots, &mut pending, &mut pending_idx).await;
                     slots[i] = Some(record(i, self.overlay.emphasize(&args.target).await));
                 }
+                // Control-plane: AskUser/Done never reach the substrate —
+                // the session loop reads these records.
+                Action::AskUser { .. } | Action::Done { .. } => {
+                    self.flush(&mut slots, &mut pending, &mut pending_idx).await;
+                    slots[i] = Some(ExecRecord::Control {
+                        index: i,
+                        action: action.clone(),
+                    });
+                }
                 Action::Unknown => {
+                    self.flush(&mut slots, &mut pending, &mut pending_idx).await;
                     slots[i] = Some(ExecRecord::Executed {
                         index: i,
                         ok: false,
                         error: Some("unknown action variant — tolerated, not executable".into()),
+                        diff: None,
                     });
                 }
+                // RequestPermission is always consequential (held above).
                 _ => {
-                    substrate_batch.actions.push(action.clone());
-                    substrate_count += 1;
+                    pending.push(action.clone());
+                    pending_idx.push(i);
                 }
             }
         }
-
-        if substrate_count > 0 {
-            match self.computer.act(&substrate_batch).await {
-                Ok(outcomes) => {
-                    for (filtered_i, outcome) in outcomes.into_iter().enumerate() {
-                        // Outcome.index is relative to the filtered batch;
-                        // use it when present, position as fallback.
-                        let rel = if outcome.index < substrate_count {
-                            outcome.index
-                        } else {
-                            filtered_i
-                        };
-                        let original = prefix_index(&batch.actions[..stop], rel);
-                        slots[original] = Some(ExecRecord::Executed {
-                            index: original,
-                            ok: outcome.ok,
-                            error: outcome.error,
-                        });
-                    }
-                }
-                Err(e) => {
-                    let msg = e.to_string();
-                    for rel in 0..substrate_count {
-                        let original = prefix_index(&batch.actions[..stop], rel);
-                        slots[original] = Some(ExecRecord::Executed {
-                            index: original,
-                            ok: false,
-                            error: Some(msg.clone()),
-                        });
-                    }
-                }
-            }
-        }
+        self.flush(&mut slots, &mut pending, &mut pending_idx).await;
 
         slots
             .into_iter()
             .map(|s| s.expect("every action recorded"))
             .collect()
     }
-}
 
-/// Map a filtered-batch index back to its original batch position:
-/// the filtered batch is the prefix minus overlay/unknown entries.
-fn prefix_index(prefix: &[Action], filtered: usize) -> usize {
-    let mut seen = 0usize;
-    for (i, a) in prefix.iter().enumerate() {
-        let routed_away = matches!(
-            a,
-            Action::Annotate(_)
-                | Action::ClearAnnotations
-                | Action::PointerEmphasis(_)
-                | Action::Unknown
-        );
-        if !routed_away {
-            if seen == filtered {
-                return i;
+    /// Execute the accumulated substrate segment and map outcomes back
+    /// to original batch positions positionally.
+    async fn flush(
+        &self,
+        slots: &mut [Option<ExecRecord>],
+        pending: &mut Vec<Action>,
+        pending_idx: &mut Vec<usize>,
+    ) {
+        if pending.is_empty() {
+            return;
+        }
+        let seg = ActionBatch {
+            schema_version: crate::action::SCHEMA_VERSION,
+            actions: std::mem::take(pending),
+        };
+        let idx = std::mem::take(pending_idx);
+        match self.computer.act(&seg).await {
+            Ok(outcomes) => {
+                let returned = outcomes.len();
+                for (pos, outcome) in outcomes.into_iter().enumerate() {
+                    if pos >= idx.len() {
+                        break; // extra outcomes dropped
+                    }
+                    let Outcome {
+                        ok,
+                        error,
+                        diff,
+                        index: _,
+                    } = outcome;
+                    slots[idx[pos]] = Some(ExecRecord::Executed {
+                        index: idx[pos],
+                        ok,
+                        error,
+                        diff,
+                    });
+                }
+                // Missing outcomes → fail-safe error records, not a panic.
+                for &i in idx.iter().skip(returned.min(idx.len())) {
+                    slots[i] = Some(ExecRecord::Executed {
+                        index: i,
+                        ok: false,
+                        error: Some("substrate returned no outcome for this action".into()),
+                        diff: None,
+                    });
+                }
             }
-            seen += 1;
+            Err(e) => {
+                let msg = e.to_string();
+                for i in idx {
+                    slots[i] = Some(ExecRecord::Executed {
+                        index: i,
+                        ok: false,
+                        error: Some(msg.clone()),
+                        diff: None,
+                    });
+                }
+            }
         }
     }
-    // Outcome indexes past the end — clamp to the last prefix slot.
-    prefix.len().saturating_sub(1)
 }
 
-fn record(index: usize, r: anyhow::Result<()>) -> ExecRecord {
+fn record(index: usize, r: Result<()>) -> ExecRecord {
     match r {
         Ok(()) => ExecRecord::Executed {
             index,
             ok: true,
             error: None,
+            diff: None,
         },
         Err(e) => ExecRecord::Executed {
             index,
             ok: false,
             error: Some(e.to_string()),
+            diff: None,
         },
     }
 }

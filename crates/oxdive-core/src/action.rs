@@ -69,10 +69,14 @@ pub struct AxSelector {
 }
 
 /// Pointer-action target: pixels or a re-resolvable AX selector.
-/// Untagged — `Point` requires x/y/display_id, `Ax` requires `role`.
+/// Untagged — variants try in order, so a payload carrying `role` wins
+/// `Ax` even when stray `x`/`y` fields are present (a merged payload is
+/// more likely a selector than a point); `Point` requires x/y.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Target {
+    /// Accessibility-selector target — preferred when resolvable.
+    Ax(AxSelector),
     /// Physical-pixel point on a display.
     Point {
         /// Display index (defaults to primary, 0).
@@ -83,8 +87,6 @@ pub enum Target {
         /// Physical-pixel Y.
         y: i32,
     },
-    /// Accessibility-selector target — preferred when resolvable.
-    Ax(AxSelector),
 }
 
 /// Keyboard modifier keys.
@@ -177,28 +179,39 @@ struct KeyWire {
 impl<'de> Deserialize<'de> for KeyArgs {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let w = KeyWire::deserialize(d)?;
-        if w.modifiers.is_empty() && w.key.contains('+') {
-            let mut parts: Vec<String> =
-                w.key.split('+').map(|s| s.trim().to_lowercase()).collect();
-            let key = parts.pop().unwrap_or_default();
-            let mut modifiers = Vec::new();
-            for p in parts {
-                let m: Modifier = serde_json::from_value(serde_json::Value::String(p.clone()))
-                    .map_err(|_| serde::de::Error::custom(format!("unknown modifier {p:?}")))?;
-                modifiers.push(m);
-            }
-            Ok(KeyArgs {
-                key,
-                modifiers,
-                consequential: w.consequential,
-            })
-        } else {
-            Ok(KeyArgs {
-                key: w.key,
-                modifiers: w.modifiers,
-                consequential: w.consequential,
-            })
+        if w.key.is_empty() {
+            return Err(serde::de::Error::custom("empty key"));
         }
+        // Combo parsing only when the payload looks like a combo: "+" alone
+        // is the literal plus key; a single non-empty segment is a literal
+        // key (so "ctrl+" stays expressible rather than silently empty).
+        if w.modifiers.is_empty() && w.key.contains('+') && w.key != "+" {
+            let parts: Vec<String> = w
+                .key
+                .split('+')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if parts.len() >= 2 {
+                let mut modifiers = Vec::new();
+                for p in &parts[..parts.len() - 1] {
+                    let m: Modifier = serde_json::from_value(serde_json::Value::String(p.clone()))
+                        .map_err(|_| serde::de::Error::custom(format!("unknown modifier {p:?}")))?;
+                    modifiers.push(m);
+                }
+                let key = parts[parts.len() - 1].clone();
+                return Ok(KeyArgs {
+                    key,
+                    modifiers,
+                    consequential: w.consequential,
+                });
+            }
+        }
+        Ok(KeyArgs {
+            key: w.key,
+            modifiers: w.modifiers,
+            consequential: w.consequential,
+        })
     }
 }
 

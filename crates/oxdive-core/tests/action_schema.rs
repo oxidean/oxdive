@@ -177,6 +177,137 @@ fn batch_envelope_round_trip() {
 }
 
 #[test]
+fn remaining_variants_round_trip() {
+    let cases = vec![
+        Action::DoubleClick(PointerArgs {
+            target: Target::Point {
+                display_id: 0,
+                x: 3,
+                y: 4,
+            },
+            consequential: false,
+        }),
+        Action::MiddleClick(PointerArgs {
+            target: Target::Ax(AxSelector {
+                role: "link".into(),
+                name: None,
+                path: None,
+                bounds_hint: None,
+            }),
+            consequential: false,
+        }),
+        Action::Move(PointerArgs {
+            target: Target::Point {
+                display_id: 2,
+                x: 400,
+                y: 300,
+            },
+            consequential: false,
+        }),
+        Action::Type(TypeArgs {
+            text: "héllo → wörld".into(),
+            consequential: true,
+        }),
+    ];
+    assert!(cases[3].consequential());
+    for a in &cases {
+        assert_eq!(round_trip(a), *a);
+    }
+}
+
+#[test]
+fn merged_payload_prefers_ax_selector() {
+    // A payload carrying both selector fields and stray x/y resolves to
+    // the Ax target — the selector is the more specific signal.
+    let v = serde_json::json!({
+        "action": "left_click",
+        "target": {"role": "button", "name": "Save", "x": 10, "y": 20}
+    });
+    let a: Action = serde_json::from_value(v).unwrap();
+    match a {
+        Action::LeftClick(p) => assert!(matches!(p.target, Target::Ax(_))),
+        other => panic!("expected LeftClick, got {other:?}"),
+    }
+    // Coords-only still parses as Point.
+    let v2 = serde_json::json!({
+        "action": "left_click",
+        "target": {"x": 10, "y": 20}
+    });
+    let a2: Action = serde_json::from_value(v2).unwrap();
+    match a2 {
+        Action::LeftClick(p) => assert_eq!(
+            p.target,
+            Target::Point {
+                display_id: 0,
+                x: 10,
+                y: 20
+            }
+        ),
+        other => panic!("expected LeftClick, got {other:?}"),
+    }
+}
+
+#[test]
+fn key_edge_cases() {
+    // "+" alone is the literal plus key.
+    let v = serde_json::json!({"action": "key", "key": "+"});
+    match serde_json::from_value::<Action>(v).unwrap() {
+        Action::Key(k) => {
+            assert_eq!(k.key, "+");
+            assert!(k.modifiers.is_empty());
+        }
+        other => panic!("expected Key, got {other:?}"),
+    }
+    // "ctrl+" stays a literal key, not an empty-key combo.
+    let v2 = serde_json::json!({"action": "key", "key": "ctrl+"});
+    match serde_json::from_value::<Action>(v2).unwrap() {
+        Action::Key(k) => assert_eq!(k.key, "ctrl+"),
+        other => panic!("expected Key, got {other:?}"),
+    }
+    // Empty key rejected.
+    let v3 = serde_json::json!({"action": "key", "key": ""});
+    assert!(serde_json::from_value::<Action>(v3).is_err());
+}
+
+#[test]
+fn emitted_schema_requires_per_variant_fields() {
+    let schema = schemars::schema_for!(Action);
+    let v = serde_json::to_value(&schema).unwrap();
+    let defs = &v["$defs"];
+    let one_of = v.get("oneOf").or_else(|| v["$defs"]["Action"].get("oneOf"));
+    let one_of = one_of.unwrap().as_array().unwrap();
+    // Variant arm for `tag`, with its $ref resolved into the defs table.
+    let arm_required = |tag: &str| -> Vec<String> {
+        for arm in one_of {
+            let props = &arm["properties"]["action"];
+            if props["const"] == tag {
+                let mut required: Vec<String> = arm["required"]
+                    .as_array()
+                    .map(|r| {
+                        r.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                // Newtype-variant arms $ref the payload def — merge its required.
+                if let Some(r) = arm["$ref"].as_str() {
+                    let name = r.strip_prefix("#/$defs/").unwrap_or(r);
+                    if let Some(req) = defs[name]["required"].as_array() {
+                        required.extend(req.iter().filter_map(|x| x.as_str().map(String::from)));
+                    }
+                }
+                return required;
+            }
+        }
+        panic!("no arm for action {tag}");
+    };
+    assert!(arm_required("wait").contains(&"ms".to_string()));
+    assert!(arm_required("key").contains(&"key".to_string()));
+    assert!(arm_required("left_click").contains(&"target".to_string()));
+    assert!(arm_required("done").contains(&"summary".to_string()));
+}
+
+#[test]
 fn emitted_json_schema_is_oneof_with_discriminator() {
     let schema = schemars::schema_for!(Action);
     let v = serde_json::to_value(&schema).unwrap();

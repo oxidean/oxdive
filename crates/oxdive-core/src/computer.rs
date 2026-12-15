@@ -142,10 +142,10 @@ pub struct ComputerCaps {
 #[async_trait]
 pub trait Computer: Send + Sync {
     /// Capture the requested observation channels.
-    async fn observe(&self, hint: ObserveHint) -> anyhow::Result<Observation>;
+    async fn observe(&self, hint: ObserveHint) -> crate::Result<Observation>;
     /// Execute a batch of actuation actions (overlay ops are routed away
     /// by the executor before this is called).
-    async fn act(&self, batch: &ActionBatch) -> anyhow::Result<Vec<Outcome>>;
+    async fn act(&self, batch: &ActionBatch) -> crate::Result<Vec<Outcome>>;
     /// Report this backend's real capabilities.
     fn capabilities(&self) -> ComputerCaps;
 }
