@@ -107,7 +107,7 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 | WI-10 | Session memory + custom instructions + steering polish — **shipped** (WI-0010) | WI-6 | steer queue, instructions.md, sessions journal |
 | WI-11 | Second OS substrate (Windows) | WI-2 | `xcap` DXGI/WGC + `enigo` SendInput + `uiautomation`; testable via host |
 | WI-12 | Voice pipeline — **shipped** (WI-0012) | WI-6 | `cpal` + provider STT/audio vs local whisper; barge-in |
-| WI-13 | GUI-model adapter (UI-TARS-2 et al.) | WI-6 | local-speed path |
+| WI-13 | GUI-model adapter (UI-TARS-2 et al.) — **shipped** (WI-0013) | WI-6 | local-speed path |
 | WI-14 | Third OS substrate (macOS) | WI-11 | `xcap`/`scap` SCK + `enigo` CGEvent + `xa11y-macos`; needs Mac access or CI runner; least-tested leg → spike first |
 | WI-15 | Packaging/signing/notarize + permission onboarding UX | per-OS WI | `cargo-dist` installers + `nfpm` deb/rpm/**archlinux** + **PKGBUILD→AUR**, signing, notarize, TCC walkthrough |
 

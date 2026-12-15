@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T22:08:53Z"
+generated_at: "2026-12-15T22:27:27Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -88,6 +88,14 @@ files:
     - path: context/decisions/gate-ownership.md
       sha256: 02efe71025affde1fffabc39d4e577a822345c1dc789a1c781d75a832997299c
       bytes: 2435
+      kind: decision
+    - path: context/decisions/gui-model-dsl-coord-space.md
+      sha256: 8408d1252f925c550b8463f2a064db6fc0b975c5829640ebd87956ef7ed7556d
+      bytes: 1264
+      kind: decision
+    - path: context/decisions/gui-model-session-shape.md
+      sha256: 08f90325ff6f06843122e1cbd8bbed4a38f35d0ecfcdc291166696be7f81ef3b
+      bytes: 1352
       kind: decision
     - path: context/decisions/guide-actuation-disposition.md
       sha256: 88a4302efdf9ad111d8726b29eba5056b210db030a78c4c08c049117377942dd
@@ -260,6 +268,10 @@ files:
         - rustfmt.toml
         - clippy.toml
         - .gitattributes
+    - path: context/specs/gui-model-adapter-ui-tars-2-opencua.md
+      sha256: dc0b9b4c656ec2eb537181e2a14e539601418c9467b7ab252dd672394e89d7b8
+      bytes: 4292
+      kind: spec
     - path: context/specs/guide-mode-annotate-only-no-actuation.md
       sha256: 4405bd75443ee699cefd88c219e085aeab0e897cdf34f5cc67280355f2d41be0
       bytes: 5067
