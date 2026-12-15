@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T20:00:31Z"
+generated_at: "2026-12-15T20:25:22Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -180,6 +180,10 @@ files:
     - path: context/specs/README.md
       sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
       bytes: 2212
+      kind: spec
+    - path: context/specs/acp-provider-mcp-computer-tools-server.md
+      sha256: 3a3732d4c58c2fe3b5e10f031825b8b79eff0f5d828749c9245a31a6d681a5e5
+      bytes: 5531
       kind: spec
     - path: context/specs/action-executor-safety-gate-consequential-review.md
       sha256: 0276b585c5046aa726df65e85b60eb46977df570fcede6cfeb5f1a6816c8e61c
