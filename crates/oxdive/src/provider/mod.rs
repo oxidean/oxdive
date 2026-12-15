@@ -11,9 +11,7 @@ pub mod acp;
 
 /// Devin Cloud REST adapter — delegated sessions + status surfacing.
 /// WI-0009.
-pub mod devincloud {
-    // WI-0009 lands the implementation.
-}
+pub mod devin_cloud;
 
 /// GUI-model adapter — UI-TARS-2/OpenCUA native action-format parsing.
 /// WI-0013.

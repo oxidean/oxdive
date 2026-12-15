@@ -268,6 +268,27 @@ fn cmd_run(args: &[String]) -> oxdive_core::Result<()> {
                 }
                 i += 2;
             }
+            "--org" => {
+                // devin-cloud: org id (also DEVIN_ORG_ID env fallback).
+                if let Some(o) = args.get(i + 1) {
+                    cfg.extra
+                        .insert("org".into(), serde_json::Value::String(o.clone()));
+                }
+                i += 2;
+            }
+            "--repo" => {
+                // devin-cloud: repeatable repo pin → extra["repos"] array.
+                if let Some(r) = args.get(i + 1) {
+                    let entry = cfg
+                        .extra
+                        .entry("repos")
+                        .or_insert_with(|| serde_json::json!([]));
+                    if let Some(arr) = entry.as_array_mut() {
+                        arr.push(serde_json::Value::String(r.clone()));
+                    }
+                }
+                i += 2;
+            }
             other => {
                 task = Some(other.to_string());
                 i += 1;
@@ -481,6 +502,7 @@ fn run_session_parts(
             id if id == "acp" || id.starts_with("acp:") => {
                 Box::new(provider::acp::AcpProvider::new(&cfg)?)
             }
+            "devin-cloud" => Box::new(provider::devin_cloud::DevinCloudProvider),
             other => {
                 return Err(oxdive_core::Error::Unsupported(format!(
                     "provider {other} not implemented"
