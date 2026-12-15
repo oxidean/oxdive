@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T18:20:08Z"
+generated_at: "2026-12-15T18:50:01Z"
 files:
     - path: context/decisions/action-protocol.md
       sha256: 53f05c931ddb1f98abc8221435a2d04bc76d5c150c4aa5bfc4c015f1f4900811
@@ -174,6 +174,15 @@ files:
         - crates/oxdive/src/main.rs
         - crates/oxdive/Cargo.toml
         - .ox-agent/context/research/providers.md
+    - path: context/specs/overlay-annotations-agent-cursor-indicator.md
+      sha256: 10fde4a1004353162f6cf6baa9ab4ae0e85ff876b01907f1cd2e6852126e1a16
+      bytes: 5075
+      kind: spec
+      covers:
+        - crates/oxdive/src/ui/**
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/Cargo.toml
+        - Cargo.toml
     - path: context/standards/tech-stack.md
       sha256: 76e595c98f494c953a80e31610b58c3bcfdcd4d259a8e18a04f53b72e8bf45c2
       bytes: 4854

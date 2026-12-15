@@ -97,7 +97,7 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 |---|---|---|---|
 | WI-1 | Foundations: workspace layout, CI, clippy/lint, canonical action schema, Computer+Provider traits, fake computer for tests | — | **shipped** (WI-0001) — ADRs land here: action protocol, provider SPI, per-OS strategy |
 | WI-2 | Computer substrate on **Linux** — X11 capture/input/hotkey first, Wayland portal+PipeWire best-effort | WI-1 | **shipped** (WI-0002) — `xcap` (XCB/PipeWire) + `enigo` XTest + `atspi`; `ashpd` portal for GNOME/KDE + `wl-cast` virtual-input on wlroots; WSLg dev loop |
-| WI-3 | Overlay annotations + agent cursor indicator | WI-2 | annotate/clear actions, hover-dismiss; always-on-top/click-through window-kind spike per backend |
+| WI-3 | Overlay annotations + agent cursor indicator | WI-2 | ✅ shipped — LayerShell (Wayland) + PopUp/XShape (X11) per-display windows, GpuiOverlay channel, actuation indicator |
 | WI-4 | Floating bar UI: summon, prompt field, session view, stop/pause | WI-2 | GPUI pinned; `gpui_platform` wayland+x11+font-kit features |
 | WI-5 | Action executor + safety gate (consequential review, takeover detect, stop) | WI-1,WI-2 | **shipped** (WI-0005) — coordinate validation, action pacing knob |
 | WI-6 | compat provider + tool loop → **first working agent** | WI-2,WI-5 | Ollama/Ninfer/OpenAI via `reqwest`; capability probe | ✅ shipped |
