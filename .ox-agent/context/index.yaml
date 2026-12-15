@@ -1,0 +1,11 @@
+schema_version: 1
+generated_at: "2026-12-15T15:21:51Z"
+files:
+    - path: context/project.yaml
+      sha256: 48ced7978222cc44cd2951a79c278216126d2d244eb8198ce1009734ca0b036d
+      bytes: 45
+      kind: project
+    - path: context/specs/README.md
+      sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
+      bytes: 2212
+      kind: spec
