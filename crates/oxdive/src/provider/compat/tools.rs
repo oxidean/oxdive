@@ -315,6 +315,26 @@ mod tests {
     }
 
     #[test]
+    fn per_action_multi_call_assembles_ordered_batches() {
+        let batches = parse_tool_calls(
+            Mode::PerActionTools,
+            &[
+                call(
+                    "left_click",
+                    r#"{"target":{"display_id":0,"x":1,"y":2},"consequential":false}"#,
+                ),
+                call("wait", r#"{"ms":50}"#),
+                call("done", r#"{"summary":"fin"}"#),
+            ],
+        )
+        .unwrap();
+        assert_eq!(batches.len(), 3, "one batch per tool_call");
+        assert!(matches!(batches[0].actions[0], Action::LeftClick(_)));
+        assert!(matches!(batches[1].actions[0], Action::Wait { ms: 50 }));
+        assert!(matches!(batches[2].actions[0], Action::Done { .. }));
+    }
+
+    #[test]
     fn json_extract_finds_first_balanced_array() {
         let text = r#"Sure! Here is the plan: [{"action":"wait","ms":5}] done."#;
         let actions = extract_json_actions(text).unwrap().unwrap();

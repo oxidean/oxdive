@@ -305,17 +305,31 @@ async fn live_ollama_smoke() {
         })
         .await
         .expect("prompt");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    let mut got = Vec::new();
-    while std::time::Instant::now() < deadline && got.is_empty() {
-        if let Ok(Some(e)) =
-            tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await
-        {
-            got.push(e);
+    // Drain the two announcement events (mode chunk + Listening), then
+    // require an event produced by an actual completion round — an
+    // Event::Error counts (transport works even if the model 404s).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    let mut post_probe: Option<Event> = None;
+    while std::time::Instant::now() < deadline && post_probe.is_none() {
+        match tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv()).await {
+            Ok(Some(e @ (Event::ActionBatch(_) | Event::Done { .. } | Event::Error(_)))) => {
+                post_probe = Some(e)
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(_) => {}
         }
     }
     session.cancel().await.ok();
-    assert!(!got.is_empty(), "no events from live endpoint");
+    match &post_probe {
+        Some(Event::Error(e)) => eprintln!("live round errored (still a round-trip): {e}"),
+        Some(e) => eprintln!("live round produced: {e:?}"),
+        None => {}
+    }
+    assert!(
+        post_probe.is_some(),
+        "no completion-round event from live endpoint"
+    );
 }
 
 /// Probe requests carry `tool_choice:"required"` — matcher helper.
@@ -569,5 +583,48 @@ async fn jsonprompt_corrective_retry_once() {
         }
     }
     assert!(saw_done, "corrective retry must recover the turn");
+    server.verify().await;
+}
+
+/// JsonPrompt mode: corrective retry exhausted → Event::Error (AC4's
+/// "malformed→retry→Error" tail).
+#[tokio::test]
+async fn jsonprompt_corrective_exhausted_errors() {
+    let server = MockServer::start().await;
+    // Probe 404s → JsonPrompt. EVERY completion returns garbage JSON —
+    // turn fails, corrective appended, retry fails too → Error.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"go bad\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "[9,9]"}}]
+        })))
+        .expect(2) // initial + corrective retry
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go bad".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw_err = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Error(_)) {
+            saw_err = true;
+            break;
+        }
+    }
+    assert!(saw_err, "exhausted corrective must surface Event::Error");
     server.verify().await;
 }
