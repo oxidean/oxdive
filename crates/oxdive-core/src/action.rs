@@ -304,6 +304,43 @@ pub enum Action {
 }
 
 impl Action {
+    /// Whether this variant actuates — drives a real input/device leg.
+    /// Guide mode suppresses exactly this set
+    /// (`context/decisions/guide-mode-enforcement.md`). `PointerEmphasis`
+    /// is an overlay attention cue, not actuation.
+    pub fn is_actuation(&self) -> bool {
+        matches!(
+            self,
+            Action::LeftClick(_)
+                | Action::RightClick(_)
+                | Action::DoubleClick(_)
+                | Action::MiddleClick(_)
+                | Action::Move(_)
+                | Action::Drag(_)
+                | Action::Scroll(_)
+                | Action::Type(_)
+                | Action::Key(_)
+        )
+    }
+
+    /// The on-screen target this action points at, when it has one.
+    /// `Drag` anchors at its origin (`from`); `Scroll`'s target is
+    /// optional; `Type`/`Key`/control/observation variants return `None`.
+    pub fn target(&self) -> Option<&Target> {
+        match self {
+            Action::LeftClick(a)
+            | Action::RightClick(a)
+            | Action::DoubleClick(a)
+            | Action::MiddleClick(a)
+            | Action::Move(a)
+            | Action::PointerEmphasis(a) => Some(&a.target),
+            Action::Drag(a) => Some(&a.from),
+            Action::Scroll(a) => a.target.as_ref(),
+            Action::Annotate(a) => Some(&a.target),
+            _ => None,
+        }
+    }
+
     /// Whether the safety gate must review this action before execution.
     /// `RequestPermission` is always consequential; actuation variants
     /// carry an explicit flag; observation/overlay/control are not.

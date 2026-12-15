@@ -628,3 +628,65 @@ async fn jsonprompt_corrective_exhausted_errors() {
     assert!(saw_err, "exhausted corrective must surface Event::Error");
     server.verify().await;
 }
+
+// ---- WI-0007 S3 — guide-mode preamble ----
+
+/// Drive one prompt and return every request body the mock saw.
+async fn request_bodies_after_prompt(
+    extra: serde_json::Map<String, serde_json::Value>,
+) -> Vec<String> {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "s"}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let _rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "guide me".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    // Let the spawned round complete its request.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| String::from_utf8_lossy(&r.body).to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn guide_mode_appends_preamble_to_system_message() {
+    let mut extra = serde_json::Map::new();
+    extra.insert("mode".into(), json!("guide"));
+    let bodies = request_bodies_after_prompt(extra).await;
+    // The session prompt (not the probe) must carry the guide preamble.
+    assert!(
+        bodies.iter().skip(1).any(|b| b.contains("GUIDE MODE")),
+        "expected guide preamble in a session request: {bodies:?}"
+    );
+    // The probe itself must NOT carry it.
+    assert!(
+        !bodies[0].contains("GUIDE MODE"),
+        "probe leaked the session preamble"
+    );
+}
+
+#[tokio::test]
+async fn do_mode_omits_guide_preamble() {
+    let bodies = request_bodies_after_prompt(Default::default()).await;
+    assert!(
+        !bodies.iter().any(|b| b.contains("GUIDE MODE")),
+        "do-mode request carried the guide preamble"
+    );
+}

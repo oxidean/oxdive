@@ -39,6 +39,9 @@ pub mod executor;
 pub mod overlay;
 pub mod provider;
 pub mod safety;
+pub mod session_mode;
+
+pub use session_mode::SessionMode;
 
 #[cfg(feature = "test-support")]
 pub mod fake;

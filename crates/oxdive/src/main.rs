@@ -223,7 +223,8 @@ fn cmd_run(args: &[String]) -> oxdive_core::Result<()> {
             "-h" | "--help" => {
                 eprintln!(
                     "usage: oxdive run --model M [--base-url U] [--provider ID] \
-                     [--vision] [--set k=json] <task>"
+                     [--vision] [--guide] [--set k=json] <task>\n  \
+                     --guide  guide mode — annotate and explain, never actuate"
                 );
                 return Ok(());
             }
@@ -242,6 +243,11 @@ fn cmd_run(args: &[String]) -> oxdive_core::Result<()> {
             "--vision" => {
                 cfg.extra
                     .insert("vision".into(), serde_json::Value::Bool(true));
+                i += 1;
+            }
+            "--guide" => {
+                cfg.extra
+                    .insert("mode".into(), serde_json::Value::String("guide".into()));
                 i += 1;
             }
             "--set" => {
@@ -477,8 +483,14 @@ fn run_session_parts(
             .get("vision")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
+        let mode = cfg
+            .extra
+            .get("mode")
+            .and_then(|v| serde_json::from_value::<oxdive_core::SessionMode>(v.clone()).ok())
+            .unwrap_or_default();
         let session = provider.start(cfg).await?;
-        let mut lo = session::SessionLoop::new(computer, overlay, session, events, ui, vision)?;
+        let mut lo =
+            session::SessionLoop::new(computer, overlay, session, events, ui, vision, mode)?;
         let status = lo.run(&task).await?;
         eprintln!("[done] {status:?}");
         Ok(())

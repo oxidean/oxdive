@@ -286,7 +286,7 @@ mod tests {
             resp: tx2,
         });
         // Second review while a card is live → immediate deny.
-        assert_eq!(rx2.await.unwrap(), false);
+        assert!(!rx2.await.unwrap());
         s.resolve_review(true);
         assert!(rx1.await.unwrap());
     }

@@ -136,7 +136,7 @@ mod tests {
         let (mut sink, rx) = BarUiSink::channel();
         drop(rx);
         // send goes nowhere; review's oneshot sender drops with the op.
-        assert_eq!(sink.review(&req()).await, false);
+        assert!(!sink.review(&req()).await);
         assert_eq!(sink.ask("q").await, String::new());
     }
 

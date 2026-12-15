@@ -38,6 +38,11 @@ with EXACTLY one JSON array of action objects — no prose, no fences — e.g. \
 [{\"action\":\"wait\",\"ms\":100}]. Action variants and fields follow the same schema as \
 the `computer` tool's `actions` items.";
 
+const GUIDE_MODE_ADDENDUM: &str = "GUIDE MODE: you are guiding the user, not acting. Emit \
+only annotate, pointer_emphasis, clear_annotations, ask_user, and done actions. Do not \
+emit click, key, type, scroll, drag, or move actions — they will not be executed; \
+describe the step and point at the target instead.";
+
 /// `CompatProvider` — `provider_id: "openai-compat"`.
 pub struct CompatProvider;
 
@@ -48,6 +53,8 @@ struct CompatCfg {
     api_key: Option<String>,
     headers: Vec<(String, String)>,
     vision: bool,
+    /// Guide vs Do — drives the system preamble addendum.
+    session_mode: oxdive_core::SessionMode,
     temperature: Option<f64>,
     max_tokens: Option<u64>,
     history: HistoryCfg,
@@ -82,6 +89,10 @@ impl CompatCfg {
             api_key,
             headers,
             vision: ex.get("vision").and_then(|v| v.as_bool()).unwrap_or(false),
+            session_mode: ex
+                .get("mode")
+                .and_then(|v| serde_json::from_value::<oxdive_core::SessionMode>(v.clone()).ok())
+                .unwrap_or_default(),
             temperature: ex.get("temperature").and_then(|v| v.as_f64()),
             max_tokens: ex.get("max_tokens").and_then(|v| v.as_u64()),
             history: HistoryCfg {
@@ -223,6 +234,10 @@ impl CompatSession {
         if mode == Mode::JsonPrompt {
             system.push_str("\n\n");
             system.push_str(JSON_MODE_ADDENDUM);
+        }
+        if cfg.session_mode == oxdive_core::SessionMode::Guide {
+            system.push_str("\n\n");
+            system.push_str(GUIDE_MODE_ADDENDUM);
         }
         // Announce the probed mode + initial status per spec §CompatSession.
         let _ = tx.try_send(Event::Chunk(format!("mode: {mode:?}")));

@@ -15,7 +15,7 @@ use oxdive_core::executor::{ExecRecord, Executor};
 use oxdive_core::overlay::Overlay;
 use oxdive_core::provider::{Event, Prompt, Session, SessionStatus, TurnResult};
 use oxdive_core::safety::{GateRunner, ReviewRequest, SafetyGate, flag_suspicious};
-use oxdive_core::{Error, Result};
+use oxdive_core::{Error, Result, SessionMode};
 use tokio::sync::mpsc;
 
 use crate::computer::InputEvent;
@@ -39,6 +39,63 @@ fn first_target(batch: &ActionBatch) -> Option<Target> {
         }
     }
     None
+}
+
+/// Guide-mode batch disposition (`guide-actuation-disposition` ADR).
+/// Produced once at batch entry — the resubmission loop then operates
+/// purely in dispatched space (suppressed actions never enter, rewrites
+/// are non-consequential so they can't reach review/tails).
+struct GuidePlan {
+    /// `dispatch` position → original provider-batch position (the
+    /// numbering the provider sees in result lines).
+    orig_index: Vec<usize>,
+    /// `dispatch` position → this slot is an actuation action rewritten
+    /// to `PointerEmphasis`; its result row reports not-executed.
+    rewritten: Vec<bool>,
+    /// Original positions dropped outright (untargeted actuation).
+    suppressed: Vec<usize>,
+}
+
+/// Partition a provider batch for Guide mode: targeted actuation is
+/// rewritten to `PointerEmphasis` at its target (SkyDive's "point at the
+/// control"), untargeted actuation is dropped, everything else passes.
+/// Returns `None` when the batch contains no actuation.
+fn guide_partition(batch: &ActionBatch) -> Option<(ActionBatch, GuidePlan)> {
+    if !batch.actions.iter().any(Action::is_actuation) {
+        return None;
+    }
+    let mut dispatch = Vec::with_capacity(batch.actions.len());
+    let mut plan = GuidePlan {
+        orig_index: Vec::with_capacity(batch.actions.len()),
+        rewritten: Vec::with_capacity(batch.actions.len()),
+        suppressed: Vec::new(),
+    };
+    for (i, a) in batch.actions.iter().enumerate() {
+        if a.is_actuation() {
+            match a.target() {
+                Some(t) => {
+                    dispatch.push(Action::PointerEmphasis(oxdive_core::action::PointerArgs {
+                        target: t.clone(),
+                        consequential: false,
+                    }));
+                    plan.orig_index.push(i);
+                    plan.rewritten.push(true);
+                }
+                None => plan.suppressed.push(i),
+            }
+        } else {
+            dispatch.push(a.clone());
+            plan.orig_index.push(i);
+            plan.rewritten.push(false);
+        }
+    }
+    Some((
+        ActionBatch {
+            schema_version: batch.schema_version,
+            actions: dispatch,
+        },
+        plan,
+    ))
 }
 
 /// Quiet-time after the last real user input before a paused session
@@ -117,6 +174,8 @@ pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     ui: U,
     /// Whether the provider wants frames in observations (--vision).
     vision: bool,
+    /// Guide vs Do — immutable for the session (WI-10 owns flips).
+    mode: SessionMode,
     /// Results awaiting the next prompt — one per processed batch.
     pending_results: Vec<TurnResult>,
     /// Takeover pause state.
@@ -134,9 +193,12 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         input_events: Option<mpsc::Receiver<InputEvent>>,
         ui: U,
         vision: bool,
+        mode: SessionMode,
     ) -> Result<Self> {
         let caps = computer.capabilities();
-        if !caps.input_pointer && !caps.input_keyboard {
+        // Guide never actuates, so an absent input leg isn't a defect
+        // there (`guide-null-input` ADR); Do still requires it.
+        if mode == SessionMode::Do && !caps.input_pointer && !caps.input_keyboard {
             return Err(Error::Unsupported(
                 "no input capability — cannot drive the desktop".into(),
             ));
@@ -153,6 +215,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             input_events,
             ui,
             vision,
+            mode,
             pending_results: Vec::new(),
             last_activity: None,
             paused: false,
@@ -167,6 +230,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         let caps = self.executor.computer().capabilities();
         if !caps.capture {
             self.ui.warn("no screen capture — running AX/blind");
+        }
+        if self.mode == SessionMode::Guide {
+            self.ui
+                .chunk("guide mode — describing only (actuation disabled)");
         }
         let obs = self
             .executor
@@ -279,21 +346,44 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             self.held.push_back(HeldItem::Batch(batch));
             return None;
         }
-        let mut current = batch;
+        // Guide mode: partition once at entry — actuation becomes
+        // emphasis (targeted) or a dropped not-executed row (untargeted).
+        let (mut current, mut guide_plan) = match self.mode {
+            SessionMode::Guide => match guide_partition(&batch) {
+                Some((b, p)) => (b, Some(p)),
+                None => (batch, None),
+            },
+            SessionMode::Do => (batch, None),
+        };
         let mut acc = TurnAcc::default();
         let mut done: Option<String> = None;
         // Iterative resubmission per gate-ownership ADR.
         loop {
-            let _ = self
-                .executor
-                .overlay()
-                .set_actuating(first_target(&current).as_ref())
-                .await;
+            if self.mode == SessionMode::Do {
+                let _ = self
+                    .executor
+                    .overlay()
+                    .set_actuating(first_target(&current).as_ref())
+                    .await;
+            }
             let records = self.executor.run_batch(&current).await;
-            let _ = self.executor.overlay().set_actuating(None).await;
+            if self.mode == SessionMode::Do {
+                let _ = self.executor.overlay().set_actuating(None).await;
+            }
             let app = "desktop";
             let out = GateRunner::process(records, &self.gate, app);
-            self.accumulate(&out.executed, &mut acc, &mut done).await;
+            self.accumulate(&out.executed, &mut acc, &mut done, guide_plan.as_ref())
+                .await;
+            if let Some(plan) = guide_plan.take() {
+                // Suppressed actions produce only the not-executed row —
+                // nothing was dispatched for them.
+                for i in &plan.suppressed {
+                    acc.ok = false;
+                    acc.parts.push(format!(
+                        "#{i}: guide mode — actuation disabled, not performed"
+                    ));
+                }
+            }
             for a in &out.dropped {
                 self.ui.warn("gate dropped a held action");
                 acc.parts
@@ -303,14 +393,18 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             // Gate-allowed held actions run now — `run_approved` skips
             // the consequential re-split that `run_batch` applies.
             if !out.approved_tail.actions.is_empty() {
-                let _ = self
-                    .executor
-                    .overlay()
-                    .set_actuating(first_target(&out.approved_tail).as_ref())
-                    .await;
+                if self.mode == SessionMode::Do {
+                    let _ = self
+                        .executor
+                        .overlay()
+                        .set_actuating(first_target(&out.approved_tail).as_ref())
+                        .await;
+                }
                 let recs = self.executor.run_approved(&out.approved_tail).await;
-                let _ = self.executor.overlay().set_actuating(None).await;
-                self.accumulate(&recs, &mut acc, &mut done).await;
+                if self.mode == SessionMode::Do {
+                    let _ = self.executor.overlay().set_actuating(None).await;
+                }
+                self.accumulate(&recs, &mut acc, &mut done, None).await;
             }
             if let Some(req) = out.review.first() {
                 // Review boundary — decide; on approve, run the vetted
@@ -323,14 +417,18 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         schema_version: SCHEMA_VERSION,
                         actions: vec![req.action.clone()],
                     };
-                    let _ = self
-                        .executor
-                        .overlay()
-                        .set_actuating(first_target(&one).as_ref())
-                        .await;
+                    if self.mode == SessionMode::Do {
+                        let _ = self
+                            .executor
+                            .overlay()
+                            .set_actuating(first_target(&one).as_ref())
+                            .await;
+                    }
                     let recs = self.executor.run_approved(&one).await;
-                    let _ = self.executor.overlay().set_actuating(None).await;
-                    self.accumulate(&recs, &mut acc, &mut done).await;
+                    if self.mode == SessionMode::Do {
+                        let _ = self.executor.overlay().set_actuating(None).await;
+                    }
+                    self.accumulate(&recs, &mut acc, &mut done, None).await;
                     if !out.pending_tail.is_empty() {
                         current = ActionBatch {
                             schema_version: SCHEMA_VERSION,
@@ -391,12 +489,17 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
 
     /// Executed/control records → TurnResult accumulation + control
     /// extraction. Callers push ONE TurnResult per provider batch.
+    /// `plan` (Guide mode, first dispatch only) maps record indices back
+    /// to the provider's original positions and replaces rewritten
+    /// actions' rows with the not-executed guide line.
     async fn accumulate(
         &mut self,
         executed: &[ExecRecord],
         acc: &mut TurnAcc,
         done: &mut Option<String>,
+        plan: Option<&GuidePlan>,
     ) {
+        let label = |index: usize| plan.map(|p| p.orig_index[index]).unwrap_or(index);
         for rec in executed {
             match rec {
                 ExecRecord::Executed {
@@ -405,12 +508,27 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     error,
                     ..
                 } => {
+                    let orig = label(*index);
+                    if plan.is_some_and(|p| p.rewritten[*index]) {
+                        // The emphasis ran (or failed) but the model's
+                        // actuation did not — the row must say so.
+                        acc.ok = false;
+                        acc.parts.push(match error {
+                            Some(e) => format!(
+                                "#{orig}: guide mode — actuation not performed (target emphasis failed: {e})"
+                            ),
+                            None => format!(
+                                "#{orig}: guide mode — shown on screen, not performed"
+                            ),
+                        });
+                        continue;
+                    }
                     if !*o {
                         acc.ok = false;
                     }
                     acc.parts.push(match error {
-                        Some(e) => format!("#{index}: error {e}"),
-                        None => format!("#{index}: ok"),
+                        Some(e) => format!("#{orig}: error {e}"),
+                        None => format!("#{orig}: ok"),
                     });
                 }
                 ExecRecord::Control { index, action } => match action {
@@ -421,7 +539,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         // result — the provider's one pending call stays
                         // answered by its own TurnResult.
                         acc.parts
-                            .push(format!("#{index}: user answered \"{answer}\""));
+                            .push(format!("#{}: user answered \"{answer}\"", label(*index)));
                     }
                     _ => {}
                 },
@@ -686,8 +804,16 @@ mod tests {
             }]),
         ]]);
         let (ui, _) = ScriptedUi::approving();
-        let mut lo =
-            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            None,
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         let status = lo.run("do it").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         let journal = fake.journal();
@@ -711,8 +837,16 @@ mod tests {
             }]),
         ]]);
         let (ui, uj) = ScriptedUi::approving();
-        let mut lo =
-            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            None,
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         let status = lo.run("click it").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         assert_eq!(uj.questions.lock().unwrap().len(), 1, "one review asked");
@@ -740,8 +874,16 @@ mod tests {
             }]),
         ]]);
         let (ui, uj) = ScriptedUi::approving();
-        let mut lo =
-            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            None,
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         let status = lo.run("two").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         // Click and Type are different ActionClasses — the tail
@@ -762,8 +904,16 @@ mod tests {
             },
         ]]);
         let (ui, _) = ScriptedUi::denying();
-        let mut lo =
-            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            None,
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         let status = lo.run("risky").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         // Nothing reached the substrate.
@@ -793,7 +943,16 @@ mod tests {
             },
         ]]);
         let (ui, uj) = ScriptedUi::approving();
-        let mut lo = SessionLoop::new(fake, overlay, Box::new(sess), None, ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            None,
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         let status = lo.run("ask").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         assert_eq!(uj.asks.lock().unwrap().as_slice(), ["which?"]);
@@ -813,7 +972,16 @@ mod tests {
         let (tx, rx) = mpsc::channel(16);
         let (sess, j) = ScriptedSession::new(vec![vec![Event::Chunk("thinking".into())]]);
         let (ui, _) = ScriptedUi::approving();
-        let mut lo = SessionLoop::new(fake, overlay, Box::new(sess), Some(rx), ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            Some(rx),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         tx.send(InputEvent::Chord(0)).await.unwrap(); // summon — ignored
         tx.send(InputEvent::Chord(1)).await.unwrap(); // Esc×2 — halt
         let status = lo.run("x").await.unwrap();
@@ -831,7 +999,16 @@ mod tests {
             summary: "d".into(),
         }]]);
         let (ui, _) = ScriptedUi::approving();
-        let mut lo = SessionLoop::new(fake, overlay, Box::new(sess), Some(rx), ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            Some(rx),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         let status = tokio::time::timeout(Duration::from_secs(5), lo.run("x"))
             .await
             .expect("closed channel must not wedge the loop")
@@ -856,8 +1033,16 @@ mod tests {
             ),
         ]);
         let (ui, uj) = ScriptedUi::approving();
-        let mut lo =
-            SessionLoop::new(fake.clone(), overlay, Box::new(sess), Some(rx), ui, false).unwrap();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            Some(rx),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
         // Real user input → pause; the batch queues behind it, then
         // the quiet window drains it.
         tx.send(InputEvent::Activity).await.unwrap();
@@ -879,5 +1064,171 @@ mod tests {
         drop(statuses);
         // The held batch drained and executed after resume.
         assert_eq!(fake.journal().len(), 1);
+    }
+
+    // ---- WI-0007 S2 — guide-mode filter ----
+
+    fn guide_loop(
+        script: Vec<Vec<Event>>,
+    ) -> (
+        SessionLoop<FakeComputer, FakeOverlay, ScriptedUi>,
+        FakeComputer,
+        FakeOverlay,
+        Arc<Journal>,
+    ) {
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (sess, j) = ScriptedSession::new(script);
+        let (ui, _uj) = ScriptedUi::approving();
+        let lo = SessionLoop::new(
+            fake.clone(),
+            overlay.clone(),
+            Box::new(sess),
+            None,
+            ui,
+            false,
+            SessionMode::Guide,
+        )
+        .unwrap();
+        (lo, fake, overlay, j)
+    }
+
+    #[tokio::test]
+    async fn guide_mode_never_actuates_and_reports_not_performed() {
+        // Mixed batch: targeted click + untargeted key + real annotate.
+        let (mut lo, fake, overlay, j) = guide_loop(vec![vec![
+            batch(vec![
+                click(10, 10, false),
+                Action::Key(oxdive_core::action::KeyArgs {
+                    key: "enter".into(),
+                    modifiers: vec![],
+                    consequential: false,
+                }),
+                Action::Annotate(oxdive_core::action::AnnotateArgs {
+                    kind: oxdive_core::action::AnnotateKind::Circle,
+                    target: Target::Point {
+                        display_id: 0,
+                        x: 1,
+                        y: 2,
+                    },
+                    ttl_ms: None,
+                    text: Some("here".into()),
+                }),
+            ]),
+            batch(vec![Action::Done {
+                summary: "guided".into(),
+            }]),
+        ]]);
+        let status = lo.run("show me").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        // Zero actuation reached the computer.
+        assert!(
+            fake.journal().is_empty(),
+            "guide mode must not actuate: {:?}",
+            fake.journal()
+        );
+        // Overlay saw the rewritten emphasis + the model's annotate.
+        let calls = overlay.calls();
+        assert!(calls.contains(&"annotate"), "{calls:?}");
+        // Results told the provider: click shown-not-performed, key not
+        // performed, annotate executed.
+        let rs = result_summaries(&j).join("\n");
+        assert!(
+            rs.contains("#0: guide mode — shown on screen, not performed"),
+            "{rs}"
+        );
+        assert!(
+            rs.contains("#1: guide mode — actuation disabled, not performed"),
+            "{rs}"
+        );
+        assert!(rs.contains("#2: ok"), "{rs}");
+    }
+
+    #[tokio::test]
+    async fn guide_mode_untargeted_actuation_dropped_only() {
+        let (mut lo, fake, _overlay, j) = guide_loop(vec![vec![
+            batch(vec![Action::Type(TypeArgs {
+                text: "secret".into(),
+                consequential: false,
+            })]),
+            batch(vec![Action::Done {
+                summary: "s".into(),
+            }]),
+        ]]);
+        lo.run("task").await.unwrap();
+        assert!(fake.journal().is_empty());
+        let rs = result_summaries(&j).join("\n");
+        assert!(
+            rs.contains("guide mode — actuation disabled, not performed"),
+            "{rs}"
+        );
+    }
+
+    #[tokio::test]
+    async fn guide_mode_annotate_only_batch_unchanged() {
+        let annotate = Action::Annotate(oxdive_core::action::AnnotateArgs {
+            kind: oxdive_core::action::AnnotateKind::Pointer,
+            target: Target::Point {
+                display_id: 0,
+                x: 3,
+                y: 4,
+            },
+            ttl_ms: None,
+            text: None,
+        });
+        let (mut lo, _fake, overlay, j) = guide_loop(vec![vec![
+            batch(vec![annotate]),
+            batch(vec![Action::Done {
+                summary: "s".into(),
+            }]),
+        ]]);
+        lo.run("task").await.unwrap();
+        assert!(overlay.calls().contains(&"annotate"));
+        // No guide-mode rows — nothing was suppressed or rewritten.
+        let rs = result_summaries(&j).join("\n");
+        assert!(!rs.contains("guide mode"), "{rs}");
+        assert!(rs.contains("#0: ok"), "{rs}");
+    }
+
+    #[tokio::test]
+    async fn guide_mode_permits_inputless_session() {
+        let caps = oxdive_core::computer::ComputerCaps {
+            input_pointer: false,
+            input_keyboard: false,
+            ..Default::default()
+        };
+        let fake = FakeComputer::new();
+        fake.set_caps(caps);
+        let (sess, _j) = ScriptedSession::new(vec![]);
+        let (ui, _uj) = ScriptedUi::approving();
+        assert!(
+            SessionLoop::new(
+                fake.clone(),
+                FakeOverlay::new(),
+                Box::new(sess),
+                None,
+                ui,
+                false,
+                SessionMode::Guide,
+            )
+            .is_ok(),
+            "guide mode must allow input-less sessions"
+        );
+        // Same caps + Do still refuses.
+        let (sess2, _j2) = ScriptedSession::new(vec![]);
+        let (ui2, _uj2) = ScriptedUi::approving();
+        assert!(
+            SessionLoop::new(
+                fake,
+                FakeOverlay::new(),
+                Box::new(sess2),
+                None,
+                ui2,
+                false,
+                SessionMode::Do,
+            )
+            .is_err(),
+            "do mode must still refuse input-less sessions"
+        );
     }
 }
