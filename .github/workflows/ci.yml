@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: kunobi-ninja/kache-action@v1
+      - uses: dtolnay/rust-toolchain@stable
+
+      # System deps for gpui/xcap/ashpd/atspi + clang for libspa-sys bindgen.
+      # Arch equivalents live in .ox-agent/context/standards/tech-stack.md.
+      - name: system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config clang libclang-dev \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxkbcommon-x11-dev libvulkan-dev \
+            libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
+            libasound2-dev libdbus-1-dev
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --workspace --all-features
+      - run: cargo deny check
+      - run: cargo build --workspace
+      - run: cargo doc -p oxdive-core --no-deps
+
+  # Compile-only legs keep cfg-gated deps resolving before their
+  # substrates exist (WI-0011 Windows, WI-0014 macOS). Not a support claim.
+  check-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: kunobi-ninja/kache-action@v1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: rustup target add x86_64-pc-windows-msvc
+      # Hard gate: the contract crate must stay portable — passes today,
+      # fails loudly if OS/UI deps ever leak into core.
+      - name: cargo check oxdive-core (windows target)
+        run: cargo check -p oxdive-core --target x86_64-pc-windows-msvc
+      # Informational: the bin needs MSVC build tools (lib.exe) that Linux
+      # CI lacks — real check lands with WI-0011's windows runner.
+      - name: cargo check workspace (windows target)
+        run: cargo check --workspace --target x86_64-pc-windows-msvc
+        continue-on-error: true
+
+  # aarch64-apple-darwin cannot resolve from Linux without an SDK
+  # (osxcross) — deferred to WI-0014's real macOS runner. See
+  # .ox-agent/context/decisions/ci-and-lint.md.

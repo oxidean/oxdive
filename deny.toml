@@ -1,0 +1,44 @@
+# cargo-deny config — license policy + advisories per ci-and-lint ADR.
+
+[advisories]
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+
+[licenses]
+# Apache-2.0 project: allow permissive + weak-copyleft-with-exception;
+# deny strong copyleft on linked dependencies.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "CC0-1.0",
+    "MPL-2.0",
+    "0BSD",
+]
+confidence-threshold = 0.8
+
+[bans]
+# GPUI's tree legitimately duplicates a few crates pre-1.0 — warn until
+# first release, then tighten to "deny".
+multiple-versions = "warn"
+wildcards = "deny"
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# gpui ships as a git dependency pre-1.0 when pinning upstream — allow
+# the zed-industries org specifically if used.
+allow-git = []

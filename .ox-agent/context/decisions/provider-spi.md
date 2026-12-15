@@ -15,7 +15,7 @@ trait Session {
     async fn prompt(&self, prompt: Prompt) -> Result<()>;
     async fn steer(&self, text: String) -> Result<()>;
     async fn cancel(&self) -> Result<()>;
-    fn events(&self) -> mpsc::Receiver<Event>;  // chunk | action_batch | permission | status | done
+    fn take_events(&mut self) -> Option<mpsc::Receiver<Event>>;  // once-only handout
 }
 ```
 

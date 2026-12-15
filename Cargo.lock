@@ -4789,6 +4789,7 @@ dependencies = [
  "enigo",
  "gpui",
  "gpui_platform",
+ "oxdive-core",
  "portable-pty",
  "rdev",
  "reqwest",
@@ -4803,6 +4804,19 @@ dependencies = [
  "wl-cast",
  "xa11y",
  "xcap",
+]
+
+[[package]]
+name = "oxdive-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bytes",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

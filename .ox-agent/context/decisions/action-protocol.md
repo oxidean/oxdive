@@ -28,8 +28,8 @@ MCP tool definitions, and docs — one source of truth.
   request_permission, done`).
 - **Metadata:** every action carries `consequential: bool` (consumed by
   the WI-5 gate); `#[serde(other)]` catch-all deserializes unknown
-  variants to `Action::Unknown` carrying the raw payload — tolerant for
-  weaker models.
+  variants to `Action::Unknown` (unit variant — serde's catch-all cannot
+  carry a payload; adapters needing the raw keep it pre-deserialization).
 - **`key`** is a struct `{key, modifiers:[]}` with tolerant serde
   accepting `"ctrl+shift+t"` strings (models emit strings).
 

@@ -67,8 +67,9 @@ pub enum Action {
     AskUser { question: String },
     RequestPermission { reason: String },
     Done { summary: String },
-    #[serde(other)] Unknown { raw: serde_json::Value },
-}
+    #[serde(other)] Unknown,   // unit — serde's catch-all can't carry a
+}                             // payload; adapters needing raw keep it
+                              // pre-deserialization
 
 pub enum Target { Point { display_id: u32, x: i32, y: i32 },
                   Ax(AxSelector) }

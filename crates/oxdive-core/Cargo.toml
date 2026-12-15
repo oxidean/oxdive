@@ -1,0 +1,23 @@
+[package]
+name = "oxdive-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "OxDive contract crate — canonical action schema, Computer/Provider traits, executor, test doubles. No OS-specific or UI dependencies."
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+tokio = { version = "1", features = ["sync"] }
+async-trait = "0.1"
+anyhow = "1"
+bytes = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

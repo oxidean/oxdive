@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Cross-platform desktop agent — a reverse-engineered, provider-agnostic OpenAI Skydive"
 
 [dependencies]
+oxdive-core = { version = "0.1.0", path = "../oxdive-core" }
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
 tokio = { version = "1", features = ["full"] }
@@ -34,3 +35,6 @@ wl-cast = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 uiautomation = "0.26"
+
+[dev-dependencies]
+oxdive-core = { version = "0.1.0", path = "../oxdive-core", features = ["test-support"] }
