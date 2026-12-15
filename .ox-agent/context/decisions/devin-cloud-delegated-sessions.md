@@ -21,8 +21,10 @@ Lifecycle mapping:
 - `cancel()` — best-effort remote cancel/suspend **then** unconditional
   local teardown (drop the poll task). Esc×2 must mean STOP — a session
   that keeps running remotely after local cancel is a safety violation.
-  Remote-call failure is non-fatal: local teardown proceeds and an
-  `Error` event records it.
+  Remote-call failure is non-fatal: local teardown proceeds and a
+  `Chunk` records it (`Event::Error` is loop-terminal in `SessionLoop`
+  — using it for a best-effort cleanup failure would misfire; amended
+  during WI-0009 code review).
 - `steer()` before the first `prompt()` — `Error` event (nothing to
   steer). `cancel()` pre-create — local teardown no-op.
 

@@ -3,7 +3,7 @@ covers:
   - crates/oxdive/src/provider/devin_cloud.rs
   - crates/oxdive/src/provider/mod.rs
   - crates/oxdive/src/main.rs
-  - crates/oxdive/src/provider/tests_devin.rs
+  - crates/oxdive/src/provider/devin_cloud.rs (impl + inline wiremock tests)
 ---
 
 # Spec — WI-0009: Devin Cloud delegated sessions
@@ -24,10 +24,11 @@ pub struct DevinCloudProvider;             // Provider impl
 pub struct DevinCloudCfg {
     pub api_base: String,                  // default https://api.devin.ai
     pub org: String,                       // extra["org"] — required
-    pub api_key_env: String,               // extra["api_key_env"], default "DEVIN_CLOUD_API_KEY"
+    pub api_key_env: String,               // extra["api_key_env"], default "DEVIN_API_KEY"
     pub poll: Duration,                    // extra["poll_ms"], default 2s
     pub repos: Vec<String>,                // extra["repos"] (string or array)
     pub max_acu_limit: Option<u32>,        // extra["max_acu_limit"]
+    pub title: Option<String>,             // extra["title"] — forwarded to create
     pub client: reqwest::Client,
 }
 ```
@@ -85,7 +86,7 @@ poll_task: AbortHandle-ish, create_fut latch}`.
 ## Acceptance criteria
 
 1. `oxdive run --provider devin-cloud --org O <task>` with
-   `DEVIN_CLOUD_API_KEY` set creates a session and streams synthesized
+   `DEVIN_API_KEY` set creates a session and streams synthesized
    events to the console sink (verified via wiremock).
 2. `steer` posts to the messages endpoint; pre-create steer errors.
 3. `cancel` calls the remote archive endpoint (docs
