@@ -24,6 +24,9 @@ pub struct GateOutcome {
     /// resubmits `[approved action] + pending_tail` once the user
     /// decides; order is preserved across the review boundary.
     pub pending_tail: Vec<crate::action::Action>,
+    /// Held actions dropped by a denied/halted gate — the loop must
+    /// surface this to the provider as a `Denied` steer (never silent).
+    pub dropped: Vec<crate::action::Action>,
 }
 
 /// Stateless processor — the gate holds all state.
@@ -44,12 +47,14 @@ impl GateRunner {
             review: Vec::new(),
             approved_tail: ActionBatch::default(),
             pending_tail: Vec::new(),
+            dropped: Vec::new(),
         };
         let mut review_open = false;
         for rec in records {
             match rec {
                 ExecRecord::NeedsReview { index, action } => {
                     if gate.denied() || gate.halted() {
+                        out.dropped.push(action);
                         continue;
                     }
                     if review_open {
@@ -62,7 +67,7 @@ impl GateRunner {
                             out.review.push(ReviewRequest { index, action });
                             review_open = true;
                         }
-                        Verdict::Deny => {}
+                        Verdict::Deny => out.dropped.push(action),
                     }
                 }
                 other => out.executed.push(other),

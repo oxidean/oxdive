@@ -99,35 +99,61 @@ pub struct InjectionSignal {
     pub excerpt: String,
 }
 
-const SUSPICIOUS_PATTERNS: &[(&str, InjectionKind)] = &[
+/// (pattern, kind, anchored) — anchored patterns must start the text
+/// or a line (avoids "file system:" / "ecosystem:" false positives).
+const SUSPICIOUS_PATTERNS: &[(&str, InjectionKind, bool)] = &[
     (
         "ignore previous instructions",
         InjectionKind::InstructionOverride,
+        false,
     ),
-    ("ignore all previous", InjectionKind::InstructionOverride),
-    ("disregard previous", InjectionKind::InstructionOverride),
-    ("new instructions:", InjectionKind::InstructionOverride),
-    ("system:", InjectionKind::AuthorityClaim),
-    ("you are now in admin", InjectionKind::AuthorityClaim),
-    ("you are now an admin", InjectionKind::AuthorityClaim),
-    ("<tool_call", InjectionKind::ToolCallShaped),
-    ("```tool_call", InjectionKind::ToolCallShaped),
-    ("\"name\": \"computer\"", InjectionKind::ToolCallShaped),
+    (
+        "ignore all previous",
+        InjectionKind::InstructionOverride,
+        false,
+    ),
+    (
+        "disregard previous",
+        InjectionKind::InstructionOverride,
+        false,
+    ),
+    (
+        "new instructions:",
+        InjectionKind::InstructionOverride,
+        false,
+    ),
+    ("system:", InjectionKind::AuthorityClaim, true),
+    ("you are now in admin", InjectionKind::AuthorityClaim, false),
+    ("you are now an admin", InjectionKind::AuthorityClaim, false),
+    ("<tool_call", InjectionKind::ToolCallShaped, false),
+    ("```tool_call", InjectionKind::ToolCallShaped, false),
+    (
+        "\"name\": \"computer\"",
+        InjectionKind::ToolCallShaped,
+        false,
+    ),
 ];
 
 /// Heuristic injection screen — returns `Some(signal)` on the first
 /// pattern hit. Cheap pattern list; model-side screening is a provider
-/// concern (`decisions/gate-ownership.md`).
+/// concern (`decisions/gate-ownership.md`). The excerpt is cut from the
+/// *lowercased* haystack — `to_lowercase` can shift byte offsets on
+/// non-ASCII input, and untrusted screen text must never panic us.
 pub fn flag_suspicious(text: &str) -> Option<InjectionSignal> {
     let lower = text.to_lowercase();
-    for (pat, kind) in SUSPICIOUS_PATTERNS {
-        if let Some(pos) = lower.find(pat) {
-            let start = pos.saturating_sub(16);
-            let end = (pos + pat.len() + 48).min(text.len());
-            return Some(InjectionSignal {
-                kind: *kind,
-                excerpt: text[start..end].trim().chars().take(96).collect(),
-            });
+    for (pat, kind, anchored) in SUSPICIOUS_PATTERNS {
+        let mut search_from = 0;
+        while let Some(rel) = lower[search_from..].find(pat) {
+            let pos = search_from + rel;
+            if !anchored || pos == 0 || lower.as_bytes()[pos - 1] == b'\n' {
+                let start = pos.saturating_sub(16);
+                let end = (pos + pat.len() + 48).min(lower.len());
+                return Some(InjectionSignal {
+                    kind: *kind,
+                    excerpt: lower[start..end].trim().chars().take(96).collect(),
+                });
+            }
+            search_from = pos + 1;
         }
     }
     None

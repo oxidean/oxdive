@@ -258,7 +258,10 @@ fn act_with(
         }
         Action::Scroll(a) => scroll(enigo, log, a, &point)?,
         Action::Type(a) => {
-            log.record(ActKind::Key);
+            // enigo.text echoes per-char over ~5ms/char (2ms linux_delay
+            // press+release + XTest) — one span entry covers the tail.
+            let span = std::time::Duration::from_millis(a.text.chars().count() as u64 * 5 + 25);
+            log.record_span(ActKind::Key, span);
             enigo.text(&a.text).map(|_| ()).map_err(ie)?;
         }
         Action::Key(a) => {
@@ -479,21 +482,23 @@ impl RdevInputEvents {
     }
 }
 
-/// Per-event decision, extracted for hermetic testing: chord first,
-/// then synthesized-echo suppression, then user activity.
+/// Per-event decision, extracted for hermetic testing: suppression
+/// first — synthesized echoes never reach the tracker (an agent's own
+/// Esc×2 must not fire the stop chord), then chords, then activity.
 fn classify_event(
     ev: &rdev::Event,
     tracker: &mut ChordTracker,
     log: &ActuationLog,
 ) -> Option<InputEvent> {
+    if let Some(kind) = act_kind(&ev.event_type)
+        && log.is_synthesized(kind, SYNTH_WINDOW)
+    {
+        return None;
+    }
     if let Some(id) = tracker.feed(ev) {
         return Some(InputEvent::Chord(id));
     }
-    let kind = act_kind(&ev.event_type)?;
-    if log.is_synthesized(kind, SYNTH_WINDOW) {
-        return None;
-    }
-    Some(InputEvent::Activity)
+    act_kind(&ev.event_type).map(|_| InputEvent::Activity)
 }
 
 impl InputEvents for RdevInputEvents {
@@ -664,6 +669,44 @@ mod tests {
             classify_event(&press(Key::KeyA), &mut t, &log),
             Some(InputEvent::Activity)
         );
+    }
+
+    #[test]
+    fn synthesized_esc_cannot_fire_stop_chord() {
+        // The agent's own Esc presses are suppressed before the tracker
+        // sees them — two synthetic escapes must NOT arm Chord(1).
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 1,
+            trigger: "escape".into(),
+            modifiers: vec![],
+            count: 2,
+        }]);
+        let log = ActuationLog::new();
+        log.record(ActKind::Key);
+        assert_eq!(classify_event(&press(Key::Escape), &mut t, &log), None);
+        log.record(ActKind::Key);
+        assert_eq!(classify_event(&press(Key::Escape), &mut t, &log), None);
+        // And a real (unlogged) Esc pair still fires — no suppression.
+        let log2 = ActuationLog::new();
+        assert_eq!(
+            classify_event(&press(Key::Escape), &mut t, &log2),
+            Some(InputEvent::Activity)
+        );
+        assert_eq!(
+            classify_event(&press(Key::Escape), &mut t, &log2),
+            Some(InputEvent::Chord(1))
+        );
+    }
+
+    #[test]
+    fn record_span_covers_typed_text_tail() {
+        // A Type action's echoes span chars×~5ms — the span entry must
+        // suppress a Key echo arriving well past the 50ms base window.
+        let mut t = ChordTracker::new(vec![]);
+        let log = ActuationLog::new();
+        log.record_span(ActKind::Key, std::time::Duration::from_millis(200));
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        assert_eq!(classify_event(&press(Key::KeyA), &mut t, &log), None);
     }
 
     #[test]

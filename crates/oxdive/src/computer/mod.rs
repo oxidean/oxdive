@@ -75,12 +75,19 @@ impl ActuationLog {
     /// Record a synthesized event — call before emitting it so the
     /// listener can't see an unlogged echo.
     pub fn record(&self, kind: ActKind) {
+        self.record_span(kind, std::time::Duration::ZERO);
+    }
+
+    /// Record synthesized output whose echoes span `dur` — the entry
+    /// stays "recent" until `dur` elapses plus the match window
+    /// (a `Type` of N chars echoes for N × the per-key delay).
+    pub fn record_span(&self, kind: ActKind, dur: std::time::Duration) {
         const CAP: usize = 512;
         let mut q = self.inner.lock().unwrap();
         if q.len() >= CAP {
             q.pop_front();
         }
-        q.push_back((std::time::Instant::now(), kind));
+        q.push_back((std::time::Instant::now() + dur, kind));
     }
 
     /// Whether a raw event of `kind` arriving now is agent-synthesized
