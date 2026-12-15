@@ -11,10 +11,18 @@ use std::path::Path;
 /// the provider's context window.
 const MAX_INSTRUCTIONS_CHARS: usize = 16 * 1024;
 
+const TRUNC_MARKER: &str = "\n… [truncated]";
+
 /// Load + merge instruction files. Returns `""` when neither exists.
 pub fn resolve_instructions(cwd: &Path) -> String {
+    resolve_from(home_config_dir(), cwd)
+}
+
+/// `resolve_instructions` against an explicit config dir — the test
+/// seam (env mutation races under parallel `cargo test`).
+fn resolve_from(config_dir: Option<std::path::PathBuf>, cwd: &Path) -> String {
     let mut parts: Vec<String> = Vec::new();
-    if let Some(home) = home_config_dir() {
+    if let Some(home) = config_dir {
         let global = home.join("oxdive/instructions.md");
         if let Ok(t) = std::fs::read_to_string(&global)
             && !t.trim().is_empty()
@@ -29,9 +37,10 @@ pub fn resolve_instructions(cwd: &Path) -> String {
         parts.push(t.trim().to_string());
     }
     let merged = parts.join("\n\n---\n\n");
+    let budget = MAX_INSTRUCTIONS_CHARS - TRUNC_MARKER.chars().count();
     if merged.chars().count() > MAX_INSTRUCTIONS_CHARS {
-        let cut: String = merged.chars().take(MAX_INSTRUCTIONS_CHARS).collect();
-        format!("{cut}\n… [truncated]")
+        let cut: String = merged.chars().take(budget).collect();
+        format!("{cut}{TRUNC_MARKER}")
     } else {
         merged
     }
@@ -73,6 +82,19 @@ mod tests {
     }
 
     #[test]
+    fn global_then_local_with_separator() {
+        let base = std::env::temp_dir().join(format!("oxdive-instr-merge-{}", std::process::id()));
+        let cfg_dir = base.join("cfg");
+        std::fs::create_dir_all(cfg_dir.join("oxdive")).unwrap();
+        std::fs::create_dir_all(base.join(".oxdive")).unwrap();
+        std::fs::write(cfg_dir.join("oxdive/instructions.md"), "global rule").unwrap();
+        std::fs::write(base.join(".oxdive/instructions.md"), "local rule").unwrap();
+        let got = resolve_from(Some(cfg_dir), &base);
+        assert_eq!(got, "global rule\n\n---\n\nlocal rule");
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
     fn cap_marks_truncation() {
         // The cap is on chars — a 17k file truncates + marks.
         let dir = std::env::temp_dir().join(format!("oxdive-instr-cap-{}", std::process::id()));
@@ -84,6 +106,7 @@ mod tests {
         .unwrap();
         let got = resolve_instructions(&dir);
         assert!(got.ends_with("… [truncated]"));
+        assert!(got.chars().count() <= MAX_INSTRUCTIONS_CHARS);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -77,6 +77,9 @@ pub struct MemorySink<U: UiSink> {
     /// None when the journal couldn't be opened — the sink degrades to
     /// a transparent wrapper (session memory must never block a run).
     w: Option<BufWriter<File>>,
+    /// Status(Done) then the Done event both flow through `status()` —
+    /// write the footer once.
+    footer_written: bool,
     pub id: String,
 }
 
@@ -121,6 +124,7 @@ impl<U: UiSink> MemorySink<U> {
                 let mut s = Self {
                     inner,
                     w: Some(BufWriter::new(f)),
+                    footer_written: false,
                     id,
                 };
                 s.line(
@@ -138,7 +142,12 @@ impl<U: UiSink> MemorySink<U> {
             }
             Err(e) => {
                 inner.warn(&format!("session journal unavailable: {e}"));
-                Self { inner, w: None, id }
+                Self {
+                    inner,
+                    w: None,
+                    footer_written: false,
+                    id,
+                }
             }
         }
     }
@@ -152,8 +161,12 @@ impl<U: UiSink> MemorySink<U> {
         }
     }
 
-    /// Final footer — called on terminal status.
+    /// Final footer — called on terminal status (deduped).
     fn footer(&mut self, status: &SessionStatus) {
+        if self.footer_written {
+            return;
+        }
+        self.footer_written = true;
         if let Some(w) = &mut self.w {
             let entry = serde_json::json!({
                 "ts": epoch_now(), "kind": "footer",
@@ -338,8 +351,7 @@ mod tests {
         let dir = base.join("sessions");
 
         {
-            let mut s =
-                MemorySink::wrap_at(NullSink, dir.clone(), "do it", "compat", Some("m"));
+            let mut s = MemorySink::wrap_at(NullSink, dir.clone(), "do it", "compat", Some("m"));
             s.chunk("hello");
             s.warn("careful");
             s.status(SessionStatus::Done);
@@ -374,6 +386,24 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn failed_status_writes_footer_once() {
+        let base = tmpdir("fail");
+        let dir = base.join("sessions");
+        {
+            let mut s = MemorySink::wrap_at(NullSink, dir.clone(), "t", "p", None);
+            s.status(SessionStatus::Failed);
+            // A second terminal status (Done-event echoing after a
+            // provider-emitted Status(Done)) must not double-footer.
+            s.status(SessionStatus::Failed);
+        }
+        let files: Vec<_> = fs::read_dir(&dir).unwrap().collect();
+        let text = fs::read_to_string(files[0].as_ref().unwrap().path()).unwrap();
+        assert_eq!(text.matches("final_status").count(), 1);
+        assert!(text.contains("Failed"));
         std::fs::remove_dir_all(&base).ok();
     }
 

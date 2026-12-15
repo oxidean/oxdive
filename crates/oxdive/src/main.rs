@@ -478,17 +478,39 @@ fn cmd_sessions(rest: &[String]) {
             match memory::read_session(&dir, id) {
                 Some(raw) => {
                     for line in raw.lines() {
-                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line)
-                            && let (Some(k), Some(t)) = (
-                                v.get("kind").and_then(|k| k.as_str()),
-                                v.get("text").and_then(|t| t.as_str()),
-                            )
-                        {
-                            match k {
-                                "chunk" => println!("{t}"),
-                                "header" | "footer" => println!("— {t}"),
-                                other => println!("[{other}] {t}"),
+                        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                            continue;
+                        };
+                        match v.get("kind").and_then(|k| k.as_str()) {
+                            Some("chunk") | Some("status") | Some("warn") | Some("ask") => {
+                                if let Some(t) = v.get("text").and_then(|t| t.as_str()) {
+                                    let k = v.get("kind").and_then(|k| k.as_str()).unwrap();
+                                    match k {
+                                        "chunk" => println!("{t}"),
+                                        other => println!("[{other}] {t}"),
+                                    }
+                                }
                             }
+                            Some("header") => {
+                                if let Some(h) = v
+                                    .get("text")
+                                    .and_then(|t| t.as_str())
+                                    .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+                                {
+                                    let task = h.get("task").and_then(|t| t.as_str()).unwrap_or("");
+                                    let prov =
+                                        h.get("provider_id").and_then(|t| t.as_str()).unwrap_or("");
+                                    println!("— task: {task} ({prov})");
+                                }
+                            }
+                            Some("footer") => {
+                                let st = v
+                                    .get("final_status")
+                                    .and_then(|t| t.as_str())
+                                    .unwrap_or("?");
+                                println!("— ended: {st}");
+                            }
+                            _ => {}
                         }
                     }
                 }

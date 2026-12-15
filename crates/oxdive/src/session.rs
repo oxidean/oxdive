@@ -261,13 +261,19 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             })
             .await
             .ok();
-        self.session
+        if let Err(e) = self
+            .session
             .prompt(Prompt {
                 text: task.into(),
                 observation: obs,
                 results: None,
             })
-            .await?;
+            .await
+        {
+            self.ui.warn(&format!("prompt failed: {e}"));
+            self.ui.status(SessionStatus::Failed);
+            return Err(e);
+        }
         self.ui.status(SessionStatus::Listening);
 
         let mut quiet_tick = tokio::time::interval(Duration::from_millis(250));
@@ -301,7 +307,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         self.ui.status(SessionStatus::Failed);
                         return Ok(SessionStatus::Failed);
                     }
-                    None => return Ok(SessionStatus::Done),
+                    None => {
+                        // Provider channel closed without a terminal
+                        // event — still surface Done so the journal
+                        // gets a footer and the bar sees it end.
+                        self.ui.status(SessionStatus::Done);
+                        return Ok(SessionStatus::Done);
+                    }
                 },
                 ie = next_input(&mut self.input_events) => match ie {
                     InputEvent::Chord(1) => {
@@ -1329,6 +1341,45 @@ mod tests {
         assert_eq!(status, SessionStatus::Done);
         let steers = j.steers.lock().unwrap().clone();
         assert_eq!(steers, vec!["first".to_string(), "second".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn steer_while_paused_reaches_session() {
+        // Takeover pause must not gate steering (mid-run-steering ADR):
+        // Activity pauses the loop; a steer submitted while paused
+        // still forwards to the provider before the terminal event.
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel::<String>(16);
+        let (iev_tx, iev_rx) = mpsc::channel::<InputEvent>(16);
+        let (sess, j) = ScriptedSession::timed(vec![(
+            120,
+            vec![Event::Done {
+                summary: "d".into(),
+            }],
+        )]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                events: Some(iev_rx),
+                texts: Some(rx),
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        // Pause via activity, then steer while paused — both queue
+        // before the timed Done lands.
+        iev_tx.send(InputEvent::Activity).await.unwrap();
+        tx.send("during pause".to_string()).await.unwrap();
+        let status = lo.run("x").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        assert_eq!(j.steers.lock().unwrap().clone(), vec!["during pause"]);
+        assert!(uj.statuses.lock().unwrap().contains(&SessionStatus::Paused));
     }
 
     #[tokio::test]

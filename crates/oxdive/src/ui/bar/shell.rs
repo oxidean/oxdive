@@ -191,9 +191,15 @@ impl Shell {
         if let Some(h) = &self.session {
             match h.steer_tx.try_send(text.to_string()) {
                 Ok(()) => self.bar.update(cx, |b, _| b.user_submit(text)),
-                Err(_) => self
+                Err(mpsc::error::TrySendError::Full(_)) => self
                     .bar
                     .update(cx, |b, _| b.warn_line("steer queue full — try again")),
+                // Session thread exited but the done-watcher hasn't
+                // cleared the handle yet — don't silently drop the
+                // text or leak the surface by clearing early.
+                Err(mpsc::error::TrySendError::Closed(_)) => self.bar.update(cx, |b, _| {
+                    b.warn_line("session ended — resubmit to start a new one")
+                }),
             }
         } else {
             self.start_session(text.to_string(), cx);
