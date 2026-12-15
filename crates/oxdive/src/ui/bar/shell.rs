@@ -43,6 +43,12 @@ pub struct Shell {
     sink: BarUiSink,
     displays: Vec<DisplayInfo>,
     kind: SessionKind,
+    /// WI-0012 voice pipeline — Some only when `OXDIVE_VOICE` enables
+    /// it AND a mic device exists (else a one-time warn already fired).
+    voice: Option<crate::voice::ctrl::VoiceController>,
+    /// Mic toggle state — mirrored into BarState.mic_active for the
+    /// view chip.
+    mic_active: bool,
 }
 
 /// Returned by `open_shell` — the entity + the long-lived tasks that
@@ -74,6 +80,18 @@ pub fn open_shell(
         })
     };
 
+    // WI-0012: voice pipeline — env-gated, mic-device-fallible.
+    let (voice, transcript_rx) = match build_voice() {
+        Ok(mut v) => {
+            let rx = v.take_transcript_rx();
+            (Some(v), rx)
+        }
+        Err(e) => {
+            tracing::warn!("voice unavailable: {e}");
+            (None, None)
+        }
+    };
+
     let shell = cx.new(|_| Shell {
         bar,
         window: None,
@@ -81,6 +99,21 @@ pub fn open_shell(
         sink,
         displays,
         kind,
+        voice,
+        mic_active: false,
+    });
+
+    // Voice transcript pump — Final transcripts route through the
+    // same submit path as typed text (voice-transcript-delivery ADR).
+    let _voice_pump = transcript_rx.map(|mut rx| {
+        let shell = shell.clone();
+        cx.spawn(async move |cx| {
+            while let Some(t) = rx.recv().await {
+                if let crate::voice::Transcript::Final(text) = t {
+                    shell.update(cx, |s, cx| s.submit_voice(text, cx));
+                }
+            }
+        })
     });
 
     // Launch opens the bar (QuitMode::Explicit keeps the app alive
@@ -95,6 +128,11 @@ pub fn open_shell(
                 match ev {
                     InputEvent::Chord(0) => {
                         shell.update(cx, |s, cx| s.summon(cx));
+                    }
+                    // Mic toggle is bar-owned — consume before the
+                    // session-forward arm (voice-transcript-delivery).
+                    InputEvent::Chord(2) => {
+                        shell.update(cx, |s, cx| s.toggle_mic(cx));
                     }
                     other => {
                         let tx =
@@ -184,6 +222,45 @@ impl Shell {
         .detach();
     }
 
+    /// `Chord(2)` — toggle mic capture (voice enabled + device only;
+    /// otherwise a one-line warn, never a panic).
+    pub fn toggle_mic(&mut self, cx: &mut Context<Self>) {
+        match &self.voice {
+            Some(v) => {
+                self.mic_active = !self.mic_active;
+                v.toggle(self.mic_active);
+                let on = self.mic_active;
+                self.bar.update(cx, |b, _| {
+                    b.mic_active = on;
+                    if on {
+                        b.warn_line("🎙 listening — press the mic chord again to stop");
+                    }
+                });
+            }
+            None => self.bar.update(cx, |b, _| {
+                b.warn_line("voice disabled — set OXDIVE_VOICE=1")
+            }),
+        }
+    }
+
+    /// A finalized voice transcript — identical routing to a typed
+    /// prompt, 🎙 echo instead of ›.
+    pub fn submit_voice(&mut self, text: String, cx: &mut Context<Self>) {
+        if let Some(h) = &self.session {
+            match h.steer_tx.try_send(text.clone()) {
+                Ok(()) => self.bar.update(cx, |b, _| b.voice_submit(&text)),
+                Err(mpsc::error::TrySendError::Full(_)) => self
+                    .bar
+                    .update(cx, |b, _| b.warn_line("steer queue full — try again")),
+                Err(mpsc::error::TrySendError::Closed(_)) => self.bar.update(cx, |b, _| {
+                    b.warn_line("session ended — resubmit to start a new one")
+                }),
+            }
+        } else {
+            self.start_session_voice(text, cx);
+        }
+    }
+
     /// Prompt submitted with a live session running — steers the
     /// session (mid-run-steering ADR); the prompt row doubles as the
     /// `ask` input (Ask cards resolved by the view).
@@ -222,6 +299,15 @@ impl Shell {
 
     /// Spawn the session thread + overlay surface + done-watcher.
     fn start_session(&mut self, text: String, cx: &mut Context<Self>) {
+        self.start_session_inner(text, cx, false);
+    }
+
+    /// Voice-transcript task text — 🎙 echo instead of ›.
+    fn start_session_voice(&mut self, text: String, cx: &mut Context<Self>) {
+        self.start_session_inner(text, cx, true);
+    }
+
+    fn start_session_inner(&mut self, text: String, cx: &mut Context<Self>, voice: bool) {
         let cfg = shell_cfg();
         let (proxy_tx, proxy_rx) = mpsc::channel(64);
         let (steer_tx, steer_rx) = mpsc::channel::<String>(64);
@@ -245,7 +331,13 @@ impl Shell {
             );
             let _ = done_tx.send(r);
         });
-        self.bar.update(cx, |b, _| b.user_submit(&text));
+        self.bar.update(cx, |b, _| {
+            if voice {
+                b.voice_submit(&text);
+            } else {
+                b.user_submit(&text);
+            }
+        });
 
         // Done-watcher owns the surface — on session end it closes the
         // overlay windows, then dropping it cancels drainer/ticker.
@@ -294,6 +386,28 @@ impl Shell {
             _watcher: watcher,
         });
     }
+}
+
+/// Voice pipeline construction — `OXDIVE_VOICE=1` opts in;
+/// `OXDIVE_VOICE_ENGINE` (openai|whisper), `OXDIVE_VOICE_STT_MODEL`,
+/// `OXDIVE_VOICE_API_KEY_ENV`, `OXDIVE_BASE_URL` configure the engine.
+/// `Err(Unsupported)` when disabled — callers warn + carry on.
+fn build_voice() -> oxdive_core::Result<crate::voice::ctrl::VoiceController> {
+    if !std::env::var("OXDIVE_VOICE").is_ok_and(|v| v == "1" || v == "true") {
+        return Err(oxdive_core::Error::Unsupported("voice disabled".into()));
+    }
+    let engine: Box<dyn crate::voice::stt::SttEngine> = match std::env::var("OXDIVE_VOICE_ENGINE")
+        .as_deref()
+    {
+        Ok("whisper") => Box::new(crate::voice::stt::UnsupportedEngine),
+        _ => Box::new(crate::voice::stt::OpenAiStt::new(
+            reqwest::Client::new(),
+            std::env::var("OXDIVE_BASE_URL").unwrap_or_else(|_| "http://localhost:11434/v1".into()),
+            std::env::var("OXDIVE_VOICE_API_KEY_ENV").unwrap_or_else(|_| "OPENAI_API_KEY".into()),
+            std::env::var("OXDIVE_VOICE_STT_MODEL").unwrap_or_else(|_| "whisper-1".into()),
+        )),
+    };
+    crate::voice::ctrl::VoiceController::start(engine)
 }
 
 /// Session config for shell sessions — env-driven (OXDIVE_*).

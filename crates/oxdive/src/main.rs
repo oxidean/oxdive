@@ -8,6 +8,7 @@ mod memory;
 mod provider;
 mod session;
 mod ui;
+mod voice;
 
 use oxdive_core::overlay::Overlay;
 use oxdive_core::provider::{Provider, SessionCfg};

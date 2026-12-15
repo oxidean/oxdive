@@ -408,6 +408,12 @@ impl PortalInputEvents {
                     modifiers: vec![],
                     count: 2,
                 },
+                super::x11::Chord {
+                    id: 2,
+                    trigger: "mic".into(), // portal shortcut id; binding is portal-side
+                    modifiers: vec![],
+                    count: 1,
+                },
             ],
         })
     }

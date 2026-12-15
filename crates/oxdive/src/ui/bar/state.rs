@@ -102,6 +102,8 @@ pub struct BarState {
     pub transcript: VecDeque<Line>,
     pub status: SessionStatus,
     pub pending: Option<Pending>,
+    /// Mic capture active (WI-0012) — renders a 🎙 chip in the header.
+    pub mic_active: bool,
 }
 
 impl Default for BarState {
@@ -111,6 +113,7 @@ impl Default for BarState {
             transcript: VecDeque::new(),
             status: SessionStatus::Listening,
             pending: None,
+            mic_active: false,
         }
     }
 }
@@ -189,6 +192,13 @@ impl BarState {
     pub fn user_submit(&mut self, text: &str) {
         self.mode = BarMode::Running;
         self.push(LineKind::User, format!("› {text}"));
+    }
+
+    /// A voice transcript submitted (WI-0012) — 🎙 distinguishes it
+    /// from typed input in transcript + journal.
+    pub fn voice_submit(&mut self, text: &str) {
+        self.mode = BarMode::Running;
+        self.push(LineKind::User, format!("🎙 {text}"));
     }
 
     /// A shell-originated notice (not a provider warn).

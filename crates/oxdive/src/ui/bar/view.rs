@@ -129,7 +129,8 @@ impl Render for BarView {
                             .text_color(rgb(status_color))
                             .text_xs()
                             .child(format!("{:?}", state.status)),
-                    ),
+                    )
+                    .when(state.mic_active, |d| d.child(div().text_xs().child("🎙"))),
             );
         if running {
             let shell = self.shell.clone();

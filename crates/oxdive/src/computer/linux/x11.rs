@@ -476,6 +476,15 @@ impl RdevInputEvents {
                     modifiers: vec![],
                     count: 2,
                 },
+                // WI-0012: mic toggle — Ctrl+Alt+V (press toggles;
+                // the tracker is press-only so hold-to-speak would
+                // need release events — voice-pipeline-shape ADR).
+                Chord {
+                    id: 2,
+                    trigger: "v".into(),
+                    modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+                    count: 1,
+                },
             ],
             log,
         })
