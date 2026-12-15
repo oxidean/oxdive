@@ -276,9 +276,9 @@ fn scroll(
 #[async_trait::async_trait]
 impl Input for X11Input {
     async fn act(&self, action: &Action) -> Result<()> {
-        // X11Input never resolves Ax itself — mod.rs::pre_resolve already
-        // converted Ax targets into bounds_hint Points upstream; here a
-        // residual Ax target means no bounds_hint, which is an error.
+        // X11Input never resolves itself — mod.rs::resolve_action already
+        // rewrote every target to a global-coord Point; a residual Ax
+        // target means the rewrite was skipped, which is an error.
         let resolve = |t: &Target| -> Result<(i32, i32)> {
             match t {
                 Target::Point { x, y, .. } => Ok((*x, *y)),
