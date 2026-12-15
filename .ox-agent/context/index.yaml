@@ -1,14 +1,42 @@
 schema_version: 1
-generated_at: "2026-12-15T15:33:50Z"
+generated_at: "2026-12-15T15:49:10Z"
 files:
+    - path: context/decisions/action-protocol.md
+      sha256: 53d7a5a9d63e630318f879cb730e7bbc62d6d705c759176ac261e3859cd5e579
+      bytes: 2956
+      kind: decision
+    - path: context/decisions/ci-and-lint.md
+      sha256: aa50de9f9ee64afd68efc13968dc20d7a72313e438b4128ea77ced47ba3389da
+      bytes: 2144
+      kind: decision
+    - path: context/decisions/crate-topology.md
+      sha256: 5b7ee5c2cc4c1c451db6217a71c0a34552c24d95f279b34be08732776e725181
+      bytes: 2028
+      kind: decision
+    - path: context/decisions/executor-dispatch.md
+      sha256: 847641327633c10facf03361eccccd751dbd52bf3aefd059be2ecae83e8bc8d6
+      bytes: 1930
+      kind: decision
     - path: context/decisions/language-and-ui.md
       sha256: 75941af681bc9aa163c7fefdfa335f4bfbfc1dacdfa84618e4fd5e03be32a871
       bytes: 2306
       kind: decision
+    - path: context/decisions/os-strategy.md
+      sha256: 88ee0d66d5f2a141b5f0cef35e43d714ae11e1d7669ef28b9096af6d5dc5acf3
+      bytes: 2731
+      kind: decision
+    - path: context/decisions/provider-spi.md
+      sha256: fc8fbd8073422f41565253d11685c3f196e74ee25816a7ff6c4444391ba8384f
+      bytes: 2788
+      kind: decision
     - path: context/project.yaml
-      sha256: afdccea9b2c2269d478518e4a2f70761db290206e1bb08f3873a361f2fc22675
-      bytes: 553
+      sha256: 8ba4d37f3421eb21136482b9206170736e7528eb8c0321f1795a63f6d36e63ee
+      bytes: 565
       kind: project
+    - path: context/research/action-spaces.md
+      sha256: 42df159794fdc0f643e83a606008b17db5cd172aed4554bfdf50965d745ac5f3
+      bytes: 4058
+      kind: other
     - path: context/research/providers.md
       sha256: 910366d46f3ca8673b377919e7effe1d8ad7e75576a551a658e98e29df29a520
       bytes: 6145
@@ -18,14 +46,14 @@ files:
       bytes: 5671
       kind: other
     - path: context/research/substrate.md
-      sha256: f6d42ad2caf0673d6b8dbf358796fb393eb11a74bf9b7351ccf283a0cf0fbf1d
-      bytes: 5045
+      sha256: b5c2bbfddef2bb092b74b8543e64cdd89823c5425e2e52858f54efd8c9fbf0dc
+      bytes: 5370
       kind: other
     - path: context/specs/README.md
       sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
       bytes: 2212
       kind: spec
     - path: context/standards/tech-stack.md
-      sha256: 42f000931f9e217adb89991b3adb65d00a4d39ef3bae03d4fc2850bf21bd1f39
-      bytes: 3703
+      sha256: 76e595c98f494c953a80e31610b58c3bcfdcd4d259a8e18a04f53b72e8bf45c2
+      bytes: 4854
       kind: standard

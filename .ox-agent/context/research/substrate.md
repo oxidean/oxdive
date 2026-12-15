@@ -1,5 +1,11 @@
 # Research: cross-platform Go substrate for a see-and-act agent
 
+> **Superseded 2026-12-15** — the project switched to Rust + GPUI
+> (`context/decisions/language-and-ui.md`; selected crates in
+> `context/standards/tech-stack.md`). Kept because the OS primitives,
+> permission/TCC behavior, Wayland gaps, and prior-art links are
+> language-agnostic. Treat Go library names as historical.
+
 Feasibility: yes, in near-pure Go (`CGO_ENABLED=0` mostly achievable → cross-compilation). RobotGo 1.3.9 (Dec 2026) has build-tag-selectable pure backends; the LocalKinAI "KinKit" stack and `nimbusxr/axx`/`neru-core` prove the purego+embedded-dylib pattern on macOS. `microsoft/Hybrid-Computer-Use` (Go, MIT) already implements AX+GUI dual-channel tools on all three OSes — study/reuse.
 
 ## Abstraction

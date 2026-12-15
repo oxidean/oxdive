@@ -1,7 +1,7 @@
 schema_version: 1
 name: oxdive
 summary: >-
-  Cross-platform desktop agent in Go — reverse-engineered equivalent of OpenAI
+  Cross-platform desktop agent in Rust (GPUI UI) — reverse-engineered equivalent of OpenAI
   Skydive (hotkey-summoned agent that sees the screen, acts with its own cursor,
   steerable mid-run). Provider-agnostic: OpenAI, Devin, Hermes, any
   OpenAI-compatible endpoint (Ollama, Ninfer, LiteLLM, vLLM), local GUI models.
