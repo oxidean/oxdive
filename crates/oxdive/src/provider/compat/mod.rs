@@ -55,6 +55,9 @@ struct CompatCfg {
     vision: bool,
     /// Guide vs Do — drives the system preamble addendum.
     session_mode: oxdive_core::SessionMode,
+    /// Merged user instructions (custom-instructions ADR) — appended
+    /// to the system prompt as `## User instructions`.
+    instructions: Option<String>,
     temperature: Option<f64>,
     max_tokens: Option<u64>,
     history: HistoryCfg,
@@ -100,6 +103,11 @@ impl CompatCfg {
                 }
                 None => oxdive_core::SessionMode::Do,
             },
+            instructions: ex
+                .get("instructions")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+                .filter(|t| !t.is_empty()),
             temperature: ex.get("temperature").and_then(|v| v.as_f64()),
             max_tokens: ex.get("max_tokens").and_then(|v| v.as_u64()),
             history: HistoryCfg {
@@ -245,6 +253,10 @@ impl CompatSession {
         if cfg.session_mode == oxdive_core::SessionMode::Guide {
             system.push_str("\n\n");
             system.push_str(GUIDE_MODE_ADDENDUM);
+        }
+        if let Some(instr) = &cfg.instructions {
+            system.push_str("\n\n## User instructions\n");
+            system.push_str(instr);
         }
         // Announce the probed mode + initial status per spec §CompatSession.
         let _ = tx.try_send(Event::Chunk(format!("mode: {mode:?}")));

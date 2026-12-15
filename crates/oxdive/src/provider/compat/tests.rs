@@ -692,6 +692,20 @@ async fn do_mode_omits_guide_preamble() {
 }
 
 #[tokio::test]
+async fn instructions_append_to_system_message() {
+    let mut extra = serde_json::Map::new();
+    extra.insert("instructions".into(), json!("always run cargo fmt"));
+    let bodies = request_bodies_after_prompt(extra).await;
+    assert!(
+        bodies
+            .iter()
+            .skip(1)
+            .any(|b| b.contains("## User instructions") && b.contains("always run cargo fmt")),
+        "expected user-instructions section in a session request: {bodies:?}",
+    );
+}
+
+#[tokio::test]
 async fn invalid_mode_fails_closed() {
     let server = MockServer::start().await;
     let mut extra = serde_json::Map::new();

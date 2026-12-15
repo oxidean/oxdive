@@ -32,6 +32,9 @@ pub struct DevinCloudCfg {
     pub repos: Vec<String>,
     pub max_acu_limit: Option<u32>,
     pub title: Option<String>,
+    /// Merged user instructions (custom-instructions ADR) — prepended
+    /// to the create `prompt`.
+    pub instructions: Option<String>,
 }
 
 impl DevinCloudCfg {
@@ -74,8 +77,14 @@ impl DevinCloudCfg {
             .unwrap_or(DEFAULT_API_BASE)
             .trim_end_matches('/')
             .to_owned();
+        let instructions = x
+            .get("instructions")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .filter(|t| !t.is_empty());
         Ok(Self {
             api_base,
+            instructions,
             org,
             api_key_env,
             poll: Duration::from_millis(poll_ms.max(50)),
@@ -151,6 +160,26 @@ impl DevinCloudSession {
     }
 }
 
+/// `POST /sessions` body — instructions prefix + task + optionals.
+/// Free fn so tests can assert the payload without a wiremock round.
+fn create_body(cfg: &DevinCloudCfg, text: String) -> serde_json::Value {
+    let task_text = match &cfg.instructions {
+        Some(instr) => format!("[User instructions]\n{instr}\n\n{text}"),
+        None => text,
+    };
+    let mut body = serde_json::json!({ "prompt": task_text });
+    if !cfg.repos.is_empty() {
+        body["repos"] = serde_json::json!(cfg.repos);
+    }
+    if let Some(n) = cfg.max_acu_limit {
+        body["max_acu_limit"] = serde_json::json!(n);
+    }
+    if let Some(t) = &cfg.title {
+        body["title"] = serde_json::json!(t);
+    }
+    body
+}
+
 #[async_trait]
 impl Session for DevinCloudSession {
     /// `prompt.observation`/`prompt.results` are ignored — a delegated
@@ -176,16 +205,7 @@ impl Session for DevinCloudSession {
         } // lock dropped across the HTTP call — cancel stays responsive
 
         let key = self.key()?;
-        let mut body = serde_json::json!({ "prompt": prompt.text });
-        if !self.cfg.repos.is_empty() {
-            body["repos"] = serde_json::json!(self.cfg.repos);
-        }
-        if let Some(n) = self.cfg.max_acu_limit {
-            body["max_acu_limit"] = serde_json::json!(n);
-        }
-        if let Some(t) = &self.cfg.title {
-            body["title"] = serde_json::json!(t);
-        }
+        let body = create_body(&self.cfg, prompt.text);
         let result = async {
             let resp = self
                 .http
@@ -634,6 +654,23 @@ mod tests {
         assert_eq!(c.poll, Duration::from_millis(100));
         assert_eq!(c.api_key_env, "DEVIN_API_KEY");
         assert_eq!(c.api_base, DEFAULT_API_BASE);
+    }
+
+    #[test]
+    fn instructions_prefix_the_create_prompt() {
+        let c = DevinCloudCfg::resolve(&cfg(serde_json::json!({
+            "org": "o", "instructions": "be terse"
+        })))
+        .unwrap();
+        let b = create_body(&c, "fix tests".into());
+        assert_eq!(
+            b.get("prompt").and_then(|p| p.as_str()),
+            Some("[User instructions]\nbe terse\n\nfix tests")
+        );
+        // No instructions → the raw task text, unprefixed.
+        let c2 = DevinCloudCfg::resolve(&cfg(serde_json::json!({"org": "o"}))).unwrap();
+        let b2 = create_body(&c2, "fix tests".into());
+        assert_eq!(b2.get("prompt").and_then(|p| p.as_str()), Some("fix tests"));
     }
 
     #[test]

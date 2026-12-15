@@ -2,7 +2,9 @@
 // Wiring only: module map per `context/decisions/crate-topology.md`.
 
 mod computer;
+mod instructions;
 mod mcp;
+mod memory;
 mod provider;
 mod session;
 mod ui;
@@ -65,6 +67,9 @@ fn main() {
                 eprintln!("overlay-probe: linux only");
                 std::process::exit(2);
             }
+        }
+        Some("sessions") => {
+            cmd_sessions(&args[1..]);
         }
         _ => {
             // OXDIVE_PROBE=1 — print the detected substrate capabilities and
@@ -452,6 +457,54 @@ fn overlay_probe() -> oxdive_core::Result<()> {
     }
 }
 
+/// `oxdive sessions list|show <id>` — recall over the session journal
+/// (session-memory ADR). File I/O only — no display needed.
+fn cmd_sessions(rest: &[String]) {
+    let dir = memory::sessions_dir();
+    match rest.first().map(String::as_str).unwrap_or("list") {
+        "list" => {
+            for m in memory::list_sessions(&dir) {
+                println!(
+                    "{}  {:<14}  {:<8}  {}",
+                    m.id,
+                    m.provider_id,
+                    m.final_status.as_deref().unwrap_or("…"),
+                    m.task
+                );
+            }
+        }
+        "show" => {
+            let id = rest.get(1).map(String::as_str).unwrap_or_default();
+            match memory::read_session(&dir, id) {
+                Some(raw) => {
+                    for line in raw.lines() {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line)
+                            && let (Some(k), Some(t)) = (
+                                v.get("kind").and_then(|k| k.as_str()),
+                                v.get("text").and_then(|t| t.as_str()),
+                            )
+                        {
+                            match k {
+                                "chunk" => println!("{t}"),
+                                "header" | "footer" => println!("— {t}"),
+                                other => println!("[{other}] {t}"),
+                            }
+                        }
+                    }
+                }
+                None => {
+                    eprintln!("session {id} not found in {}", dir.display());
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!("sessions: unknown subcommand {other} — expected list|show");
+            std::process::exit(2);
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn run_session(
     cfg: SessionCfg,
@@ -460,7 +513,17 @@ fn run_session(
 ) -> oxdive_core::Result<()> {
     let computer = computer::LinuxComputer::detect();
     let events = computer.input_events().transpose()?;
-    run_session_parts(cfg, task, overlay, session::ConsoleSink, computer, events)
+    run_session_parts(
+        cfg,
+        task,
+        overlay,
+        session::ConsoleSink,
+        computer,
+        session::SessionInput {
+            events,
+            texts: None,
+        },
+    )
 }
 
 /// Session with an injected sink + events receiver — the bar shell's
@@ -471,7 +534,7 @@ pub fn run_session_with_sink(
     task: String,
     overlay: impl Overlay + 'static,
     sink: impl session::UiSink + 'static,
-    events: Option<tokio::sync::mpsc::Receiver<computer::InputEvent>>,
+    input: session::SessionInput,
 ) -> oxdive_core::Result<()> {
     run_session_parts(
         cfg,
@@ -479,7 +542,7 @@ pub fn run_session_with_sink(
         overlay,
         sink,
         computer::LinuxComputer::detect(),
-        events,
+        input,
     )
 }
 
@@ -490,7 +553,7 @@ fn run_session_parts(
     overlay: impl Overlay + 'static,
     ui: impl session::UiSink + 'static,
     computer: computer::LinuxComputer,
-    events: Option<tokio::sync::mpsc::Receiver<computer::InputEvent>>,
+    input: session::SessionInput,
 ) -> oxdive_core::Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -526,9 +589,20 @@ fn run_session_parts(
             }
             None => oxdive_core::SessionMode::Do,
         };
+        let instructions = instructions::resolve_instructions(
+            &std::env::current_dir().unwrap_or_else(|_| ".".into()),
+        );
+        let mut cfg = cfg;
+        if !instructions.is_empty() {
+            cfg.extra
+                .entry("instructions")
+                .or_insert(serde_json::Value::String(instructions));
+        }
+        let (provider_id, model) = (cfg.provider_id.clone(), cfg.model.clone());
         let session = provider.start(cfg).await?;
+        let ui = memory::MemorySink::wrap(ui, &task, &provider_id, model.as_deref());
         let mut lo =
-            session::SessionLoop::new(computer, overlay, session, events, ui, vision, mode)?;
+            session::SessionLoop::new(computer, overlay, session, input, ui, vision, mode)?;
         let status = lo.run(&task).await?;
         eprintln!("[done] {status:?}");
         Ok(())

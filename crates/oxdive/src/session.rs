@@ -168,6 +168,17 @@ enum HeldItem {
     Permission(Box<Action>, String),
 }
 
+/// Session input channels (mid-run-steering ADR): substrate events
+/// (chords/activity) plus UI text (steers/answers) — typed separately
+/// so the substrate enum stays honest.
+#[derive(Default)]
+pub struct SessionInput {
+    /// Substrate input-events proxy — chords, activity.
+    pub events: Option<mpsc::Receiver<InputEvent>>,
+    /// Steer/answer text from the UI — bar prompt submits land here.
+    pub texts: Option<mpsc::Receiver<String>>,
+}
+
 /// The agent loop. Owns every moving part except the provider's wire.
 pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     executor: Executor<C, O>,
@@ -175,6 +186,7 @@ pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     session: Box<dyn Session>,
     events: mpsc::Receiver<Event>,
     input_events: Option<mpsc::Receiver<InputEvent>>,
+    texts: Option<mpsc::Receiver<String>>,
     ui: U,
     /// Whether the provider wants frames in observations (--vision).
     vision: bool,
@@ -194,7 +206,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         computer: C,
         overlay: O,
         mut session: Box<dyn Session>,
-        input_events: Option<mpsc::Receiver<InputEvent>>,
+        input: SessionInput,
         ui: U,
         vision: bool,
         mode: SessionMode,
@@ -216,7 +228,8 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             gate: SafetyGate::new(),
             session,
             events,
-            input_events,
+            input_events: input.events,
+            texts: input.texts,
             ui,
             vision,
             mode,
@@ -308,6 +321,14 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                             self.gate.set_takeover_active(true);
                             self.ui.status(SessionStatus::Paused);
                         }
+                    }
+                },
+                t = next_text(&mut self.texts) => {
+                    // Steer is always live — held/paused/acting alike.
+                    // The gate gates actions, never provider context.
+                    self.ui.chunk(&format!("> {t}"));
+                    if let Err(e) = self.session.steer(t).await {
+                        self.ui.warn(&format!("steer failed: {e}"));
                     }
                 },
                 _ = quiet_tick.tick(), if self.paused => {
@@ -628,6 +649,17 @@ async fn next_input(rx: &mut Option<mpsc::Receiver<InputEvent>>) -> InputEvent {
     }
 }
 
+/// Same pending semantics as `next_input`, for the text channel.
+async fn next_text(rx: &mut Option<mpsc::Receiver<String>>) -> String {
+    match rx {
+        Some(r) => match r.recv().await {
+            Some(t) => t,
+            None => std::future::pending().await,
+        },
+        None => std::future::pending().await,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -830,7 +862,7 @@ mod tests {
             fake.clone(),
             overlay,
             Box::new(sess),
-            None,
+            SessionInput::default(),
             ui,
             false,
             SessionMode::Do,
@@ -863,7 +895,7 @@ mod tests {
             fake.clone(),
             overlay,
             Box::new(sess),
-            None,
+            SessionInput::default(),
             ui,
             false,
             SessionMode::Do,
@@ -900,7 +932,7 @@ mod tests {
             fake.clone(),
             overlay,
             Box::new(sess),
-            None,
+            SessionInput::default(),
             ui,
             false,
             SessionMode::Do,
@@ -930,7 +962,7 @@ mod tests {
             fake.clone(),
             overlay,
             Box::new(sess),
-            None,
+            SessionInput::default(),
             ui,
             false,
             SessionMode::Do,
@@ -969,7 +1001,7 @@ mod tests {
             fake,
             overlay,
             Box::new(sess),
-            None,
+            SessionInput::default(),
             ui,
             false,
             SessionMode::Do,
@@ -998,7 +1030,10 @@ mod tests {
             fake,
             overlay,
             Box::new(sess),
-            Some(rx),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
             ui,
             false,
             SessionMode::Do,
@@ -1025,7 +1060,10 @@ mod tests {
             fake,
             overlay,
             Box::new(sess),
-            Some(rx),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
             ui,
             false,
             SessionMode::Do,
@@ -1059,7 +1097,10 @@ mod tests {
             fake.clone(),
             overlay,
             Box::new(sess),
-            Some(rx),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
             ui,
             false,
             SessionMode::Do,
@@ -1106,7 +1147,7 @@ mod tests {
             fake.clone(),
             overlay.clone(),
             Box::new(sess),
-            None,
+            SessionInput::default(),
             ui,
             false,
             SessionMode::Guide,
@@ -1229,7 +1270,7 @@ mod tests {
                 fake.clone(),
                 FakeOverlay::new(),
                 Box::new(sess),
-                None,
+                SessionInput::default(),
                 ui,
                 false,
                 SessionMode::Guide,
@@ -1245,7 +1286,7 @@ mod tests {
                 fake,
                 FakeOverlay::new(),
                 Box::new(sess2),
-                None,
+                SessionInput::default(),
                 ui2,
                 false,
                 SessionMode::Do,
@@ -1253,5 +1294,108 @@ mod tests {
             .is_err(),
             "do mode must still refuse input-less sessions"
         );
+    }
+
+    #[tokio::test]
+    async fn steer_texts_reach_session_fifo() {
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel::<String>(16);
+        // Timed Done — both queued steers drain before the terminal
+        // event lands (an untimed Done can win the select race first).
+        let (sess, j) = ScriptedSession::timed(vec![(
+            50,
+            vec![Event::Done {
+                summary: "d".into(),
+            }],
+        )]);
+        let (ui, _uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                texts: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        tx.send("first".to_string()).await.unwrap();
+        tx.send("second".to_string()).await.unwrap();
+        let status = lo.run("x").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        let steers = j.steers.lock().unwrap().clone();
+        assert_eq!(steers, vec!["first".to_string(), "second".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn steer_during_held_review_still_reaches_session() {
+        // consequential batch → gate review; a steer mid-review must
+        // still reach the provider (steer-is-always-live ADR).
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel::<String>(16);
+        let (sess, j) = ScriptedSession::timed(vec![(
+            20,
+            vec![
+                batch(vec![click(1, 1, true)]),
+                Event::Done {
+                    summary: "d".into(),
+                },
+            ],
+        )]);
+        let (ui, _uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                texts: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        // The steer lands before the provider's batch — either way it
+        // must be delivered by loop end.
+        tx.send("redirect".to_string()).await.unwrap();
+        let status = lo.run("x").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        assert!(j.steers.lock().unwrap().iter().any(|s| s == "redirect"));
+    }
+
+    #[tokio::test]
+    async fn closed_text_channel_does_not_wedge() {
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel::<String>(16);
+        drop(tx); // bar died mid-session — the loop must pend, not exit
+        let (sess, _) = ScriptedSession::new(vec![vec![Event::Done {
+            summary: "d".into(),
+        }]]);
+        let (ui, _uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                texts: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(5), lo.run("x"))
+            .await
+            .expect("closed text channel must not wedge the loop")
+            .unwrap();
+        assert_eq!(status, SessionStatus::Done);
     }
 }

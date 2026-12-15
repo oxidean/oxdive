@@ -26,6 +26,8 @@ use super::view::BarView;
 pub struct SessionHandle {
     /// Feeds `Activity`/`Chord(1)` into the session loop.
     pub proxy_tx: mpsc::Sender<InputEvent>,
+    /// Feeds steer text into the session loop (mid-run-steering ADR).
+    pub steer_tx: mpsc::Sender<String>,
     /// Owns the overlay surface + the done-watcher task.
     _watcher: Task<()>,
 }
@@ -182,15 +184,17 @@ impl Shell {
         .detach();
     }
 
-    /// Prompt submitted with a live session running — the prompt row
-    /// doubles as the `ask` input (Ask cards resolved by the view);
-    /// anything else is noted as a user line. Real steering lands in
-    /// WI-0010.
+    /// Prompt submitted with a live session running — steers the
+    /// session (mid-run-steering ADR); the prompt row doubles as the
+    /// `ask` input (Ask cards resolved by the view).
     pub fn submit_prompt(&mut self, text: &str, cx: &mut Context<Self>) {
-        if self.session.is_some() {
-            self.bar.update(cx, |b, _| {
-                b.warn_line("session running — mid-run steering lands in WI-0010");
-            });
+        if let Some(h) = &self.session {
+            match h.steer_tx.try_send(text.to_string()) {
+                Ok(()) => self.bar.update(cx, |b, _| b.user_submit(text)),
+                Err(_) => self
+                    .bar
+                    .update(cx, |b, _| b.warn_line("steer queue full — try again")),
+            }
         } else {
             self.start_session(text.to_string(), cx);
         }
@@ -214,6 +218,7 @@ impl Shell {
     fn start_session(&mut self, text: String, cx: &mut Context<Self>) {
         let cfg = shell_cfg();
         let (proxy_tx, proxy_rx) = mpsc::channel(64);
+        let (steer_tx, steer_rx) = mpsc::channel::<String>(64);
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let (overlay, overlay_rx) = GpuiOverlay::channel();
         let surface = open_overlay(cx, self.displays.clone(), self.kind, overlay_rx)
@@ -222,7 +227,16 @@ impl Shell {
         let sink = self.sink.clone();
         let task = text.clone();
         std::thread::spawn(move || {
-            let r = crate::run_session_with_sink(cfg, task, overlay, sink, Some(proxy_rx));
+            let r = crate::run_session_with_sink(
+                cfg,
+                task,
+                overlay,
+                sink,
+                crate::session::SessionInput {
+                    events: Some(proxy_rx),
+                    texts: Some(steer_rx),
+                },
+            );
             let _ = done_tx.send(r);
         });
         self.bar.update(cx, |b, _| b.user_submit(&text));
@@ -270,6 +284,7 @@ impl Shell {
         });
         self.session = Some(SessionHandle {
             proxy_tx,
+            steer_tx,
             _watcher: watcher,
         });
     }
