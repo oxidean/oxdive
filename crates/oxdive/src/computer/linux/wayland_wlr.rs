@@ -4,14 +4,16 @@
 
 use oxdive_core::Result;
 
-use super::super::Input;
+use super::super::{ActuationLog, Input};
 use super::detect::{Compositor, SessionProbe};
 use super::portal::PortalInput;
 
-/// Pick the Wayland input leg for the probed compositor.
-pub fn pick_input(probe: &SessionProbe) -> Option<Box<dyn Input>> {
+/// Pick the Wayland input leg for the probed compositor. `log` is
+/// the shared actuation record (unused on portal-only paths — no raw
+/// listener exists there).
+pub fn pick_input(probe: &SessionProbe, log: ActuationLog) -> Option<Box<dyn Input>> {
     match probe.compositor {
-        Compositor::Wlroots => WlrInput::new()
+        Compositor::Wlroots => WlrInput::new(log)
             .map(|i| Box::new(i) as Box<dyn Input>)
             .map_err(|e| tracing::warn!("wlr input leg unavailable: {e}"))
             .ok(),
@@ -41,9 +43,9 @@ pub struct WlrInput {
 
 impl WlrInput {
     /// Fails when enigo can't init a wayland backend (no wlr protocols).
-    pub fn new() -> Result<Self> {
+    pub fn new(log: ActuationLog) -> Result<Self> {
         Ok(Self {
-            inner: super::x11::X11Input::new_wayland()?,
+            inner: super::x11::X11Input::new_wayland(log)?,
         })
     }
 }

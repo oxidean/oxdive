@@ -15,14 +15,14 @@ use oxdive_core::computer::{Computer, ComputerCaps, Frame, Observation, ObserveH
 use oxdive_core::{Error, Result};
 use tokio::sync::Mutex;
 
-use super::{Ax, Capture, Hotkey, HotkeyEvent, Input, outcome, resolve_target};
+use super::{ActuationLog, Ax, Capture, Input, InputEvent, InputEvents, outcome, resolve_target};
 
 /// The Linux `Computer` — legs are `Option`; missing legs degrade
 /// capability flags rather than erroring at construction.
 pub struct LinuxComputer {
     capture: Option<Box<dyn Capture>>,
     input: Option<Box<dyn Input>>,
-    hotkey: Option<Box<dyn Hotkey>>,
+    events: Option<Box<dyn InputEvents>>,
     ax: Option<Box<dyn Ax>>,
     /// Last frame per display for bbox diffing (`frame-diff` ADR).
     last_frames: Mutex<Vec<Frame>>,
@@ -46,21 +46,22 @@ impl LinuxComputer {
                 None
             }
         };
+        let actuation = ActuationLog::new();
         let input: Option<Box<dyn Input>> = match &probe.kind {
-            SessionKind::X11 => x11::X11Input::new()
+            SessionKind::X11 => x11::X11Input::new(actuation.clone())
                 .map(|i| Box::new(i) as Box<dyn Input>)
                 .map_err(|e| tracing::warn!("x11 input leg unavailable: {e}"))
                 .ok(),
-            SessionKind::Wayland => wayland_wlr::pick_input(&probe),
+            SessionKind::Wayland => wayland_wlr::pick_input(&probe, actuation.clone()),
         };
-        let hotkey: Option<Box<dyn Hotkey>> = match &probe.kind {
-            SessionKind::X11 => x11::RdevHotkey::new()
-                .map(|h| Box::new(h) as Box<dyn Hotkey>)
-                .map_err(|e| tracing::warn!("x11 hotkey leg unavailable: {e}"))
+        let events: Option<Box<dyn InputEvents>> = match &probe.kind {
+            SessionKind::X11 => x11::RdevInputEvents::new(actuation)
+                .map(|h| Box::new(h) as Box<dyn InputEvents>)
+                .map_err(|e| tracing::warn!("x11 input-events leg unavailable: {e}"))
                 .ok(),
-            SessionKind::Wayland => portal::PortalHotkey::new()
-                .map(|h| Box::new(h) as Box<dyn Hotkey>)
-                .map_err(|e| tracing::warn!("portal hotkey leg unavailable: {e}"))
+            SessionKind::Wayland => portal::PortalInputEvents::new()
+                .map(|h| Box::new(h) as Box<dyn InputEvents>)
+                .map_err(|e| tracing::warn!("portal input-events leg unavailable: {e}"))
                 .ok(),
         };
         // AT-SPI is session-agnostic (D-Bus) — lazy connect; presence of
@@ -70,16 +71,17 @@ impl LinuxComputer {
         Self {
             capture,
             input,
-            hotkey,
+            events,
             ax,
             last_frames: Mutex::new(Vec::new()),
             probe,
         }
     }
 
-    /// Stream of global-hotkey events, when the leg exists.
-    pub fn hotkey_events(&self) -> Option<Result<tokio::sync::mpsc::Receiver<HotkeyEvent>>> {
-        self.hotkey.as_ref().map(|h| h.listen())
+    /// Stream of global input events (chords + takeover activity),
+    /// when the leg exists. Wayland yields `Chord`-only.
+    pub fn input_events(&self) -> Option<Result<tokio::sync::mpsc::Receiver<InputEvent>>> {
+        self.events.as_ref().map(|h| h.listen())
     }
 
     /// Current pointer position in global coords, when the input leg can
@@ -198,7 +200,7 @@ impl Computer for LinuxComputer {
             input_keyboard: self.input.is_some(),
             ax: self.ax.is_some(),
             overlay: matches!(self.probe.kind, SessionKind::X11),
-            global_hotkey: self.hotkey.is_some(),
+            global_hotkey: self.events.is_some(),
         }
         .into()
     }

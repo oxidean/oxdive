@@ -16,7 +16,7 @@ fn main() {
         let c = computer::LinuxComputer::detect();
         eprintln!("caps: {:?}", c.capabilities());
         eprintln!("pointer: {:?}", c.pointer_pos());
-        eprintln!("hotkey leg: {}", c.hotkey_events().is_some());
+        eprintln!("input-events leg: {}", c.input_events().is_some());
         return;
     }
     ui::run_bar_placeholder();

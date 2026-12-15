@@ -10,7 +10,7 @@ use tokio::sync::{Mutex, mpsc};
 use ashpd::desktop::remote_desktop::{DeviceType, KeyState, RemoteDesktop, SelectDevicesOptions};
 use ashpd::desktop::{CreateSessionOptions, PersistMode, Session};
 
-use super::super::{Hotkey, HotkeyEvent, Input};
+use super::super::{Input, InputEvent, InputEvents};
 
 /// RemoteDesktop portal input — for GNOME/KDE Wayland where neither
 /// XTest nor wlr-virtual-input exists.
@@ -384,13 +384,13 @@ impl Input for PortalInput {
     }
 }
 
-/// GlobalShortcuts portal hotkey — KDE/GNOME expose it; absent portal
+/// GlobalShortcuts portal input-events leg — Chord events only (no raw input listening exists on Wayland) — KDE/GNOME expose it; absent portal
 /// interface → leg absent.
-pub struct PortalHotkey {
+pub struct PortalInputEvents {
     chords: Vec<super::x11::Chord>,
 }
 
-impl PortalHotkey {
+impl PortalInputEvents {
     /// Construction is fallible only at proxy-creation time — lazily
     /// deferred to `listen()` so `detect()` stays sync.
     pub fn new() -> Result<Self> {
@@ -413,8 +413,8 @@ impl PortalHotkey {
     }
 }
 
-impl Hotkey for PortalHotkey {
-    fn listen(&self) -> Result<mpsc::Receiver<HotkeyEvent>> {
+impl InputEvents for PortalInputEvents {
+    fn listen(&self) -> Result<mpsc::Receiver<InputEvent>> {
         let (tx, rx) = mpsc::channel(64);
         let shortcuts: Vec<(u32, String)> = self
             .chords
@@ -431,7 +431,7 @@ impl Hotkey for PortalHotkey {
     }
 }
 
-async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<HotkeyEvent>) -> Result<()> {
+async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<InputEvent>) -> Result<()> {
     use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
     use futures_util::StreamExt;
 
@@ -456,7 +456,7 @@ async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<HotkeyEve
         .map_err(|e| Error::Substrate(format!("receive_activated: {e}")))?;
     while let Some(ev) = activated.next().await {
         if let Ok(id) = ev.shortcut_id().parse::<u32>() {
-            let _ = tx.send(HotkeyEvent { id }).await;
+            let _ = tx.send(InputEvent::Chord(id)).await;
         }
     }
     Ok(())

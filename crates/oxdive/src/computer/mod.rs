@@ -25,11 +25,74 @@ use oxdive_core::action::{Action, AxSelector, Rect, Target};
 use oxdive_core::computer::{AxTree, ComputerCaps, Frame, FrameDiff, Outcome};
 use oxdive_core::{Error, Result};
 
-/// A synthesized global-hotkey event from the substrate.
+/// An event from the global input listener (`takeover-detection` ADR).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HotkeyEvent {
-    /// The registered hotkey id that fired.
-    pub id: u32,
+pub enum InputEvent {
+    /// A registered chord fired (0 = summon, 1 = Esc×2 stop).
+    Chord(u32),
+    /// Raw input activity not attributable to agent synthesis —
+    /// the takeover-detection signal.
+    Activity,
+}
+
+/// Synthesized-input classes [`ActuationLog`] correlates against raw
+/// events (rdev event types map 1:1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActKind {
+    /// Key press or release.
+    Key,
+    /// Mouse button press or release.
+    Button,
+    /// Pointer move.
+    Move,
+    /// Scroll/wheel.
+    Scroll,
+}
+
+/// Shared record of what the `Input` leg synthesized and when — the
+/// `InputEvents` leg drops raw events matching a recent entry, since
+/// XTest/enigo output is indistinguishable from real input on the bus.
+#[derive(Debug, Clone)]
+pub struct ActuationLog {
+    inner:
+        std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(std::time::Instant, ActKind)>>>,
+}
+
+impl Default for ActuationLog {
+    fn default() -> Self {
+        Self {
+            inner: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+        }
+    }
+}
+
+impl ActuationLog {
+    /// Fresh empty log (shared via `clone`).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record a synthesized event — call before emitting it so the
+    /// listener can't see an unlogged echo.
+    pub fn record(&self, kind: ActKind) {
+        const CAP: usize = 512;
+        let mut q = self.inner.lock().unwrap();
+        if q.len() >= CAP {
+            q.pop_front();
+        }
+        q.push_back((std::time::Instant::now(), kind));
+    }
+
+    /// Whether a raw event of `kind` arriving now is agent-synthesized
+    /// (a log entry of the same kind within `window`).
+    pub fn is_synthesized(&self, kind: ActKind, window: std::time::Duration) -> bool {
+        let now = std::time::Instant::now();
+        let q = self.inner.lock().unwrap();
+        q.iter()
+            .rev()
+            .take_while(|(t, _)| now.duration_since(*t) <= window)
+            .any(|(_, k)| *k == kind)
+    }
 }
 
 /// Screen-capture leg.
@@ -54,10 +117,13 @@ trait Input: Send + Sync {
     }
 }
 
-/// Global-hotkey leg.
-trait Hotkey: Send + Sync {
+/// Global input-events leg — chords AND user-activity detection over
+/// one OS listener (`takeover-detection` ADR). Backends without raw
+/// input listening (portal/Wayland) emit `Chord` only.
+trait InputEvents: Send + Sync {
     /// Start listening; events arrive on the returned receiver.
-    fn listen(&self) -> Result<tokio::sync::mpsc::Receiver<HotkeyEvent>>;
+    /// `Chord` events are sacred; `Activity` may coalesce/drop.
+    fn listen(&self) -> Result<tokio::sync::mpsc::Receiver<InputEvent>>;
 }
 
 /// Accessibility leg — selector resolution and tree snapshots.

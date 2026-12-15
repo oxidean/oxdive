@@ -38,6 +38,7 @@ pub mod computer;
 pub mod executor;
 pub mod overlay;
 pub mod provider;
+pub mod safety;
 
 #[cfg(feature = "test-support")]
 pub mod fake;
