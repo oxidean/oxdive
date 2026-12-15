@@ -31,12 +31,18 @@ pub trait SttEngine: Send {
 //          the bar polls (like done_rx). Owns its thread; stop() joins.
 ```
 
-- `voice.enabled` extra (default off — opt-in feature).
-- `voice.engine` extra: `"openai"` (default) | `"whisper"` (stub →
-  `Error::Unsupported("whisper engine not built")` until the dep lands —
-  trait seam exists, impl is follow-up).
-- `voice.ptt_chord` extra (default `2`) — the chord id the bar treats
-  as mic toggle.
+- Voice config is env-driven (`build_voice` in `ui/bar/shell.rs`),
+  matching the provider/env indirection convention — NOT SessionCfg
+  extras:
+  - `OXDIVE_VOICE` — `1|true` opts in (default off).
+  - `OXDIVE_VOICE_ENGINE` — `openai` (default) | `whisper` →
+    `Error::Unsupported("whisper engine not built")` at `build_voice`
+    (trait seam exists, impl is follow-up; the error surfaces as a
+    warn, voice stays off).
+  - `OXDIVE_VOICE_STT_MODEL` (default `whisper-1`),
+    `OXDIVE_VOICE_API_KEY_ENV` (default `OPENAI_API_KEY`),
+    `OXDIVE_BASE_URL` (default `http://localhost:11434/v1`).
+- The mic-toggle chord id is fixed `2` (no `ptt_chord` knob).
 
 ### Contract 2 — mic toggle routing (`ui/bar/shell.rs`)
 
