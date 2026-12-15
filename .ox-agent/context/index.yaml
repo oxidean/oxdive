@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T21:18:57Z"
+generated_at: "2026-12-15T21:21:43Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -61,6 +61,10 @@ files:
       sha256: 5b7ee5c2cc4c1c451db6217a71c0a34552c24d95f279b34be08732776e725181
       bytes: 2028
       kind: decision
+    - path: context/decisions/custom-instructions.md
+      sha256: 75327ab7abf1d8bfd56866ded298c472a4512e3d42fc743d3bd82f60cedb420c
+      bytes: 1799
+      kind: decision
     - path: context/decisions/delegated-overlay.md
       sha256: 2823103bdb655051bacb31f8be04cb5e597173490186d9826383673817f2a625
       bytes: 1021
@@ -109,6 +113,10 @@ files:
       sha256: ec682cda3054fc194c9460e3741de404a954f5c8d70f80712bcb8546788bf97a
       bytes: 1311
       kind: decision
+    - path: context/decisions/mid-run-steering.md
+      sha256: 8da01dcd9219b0e335e1fcd627a0f8e765ddb6b6548bea31af7100c92b2d83da
+      bytes: 2092
+      kind: decision
     - path: context/decisions/os-strategy.md
       sha256: 88ee0d66d5f2a141b5f0cef35e43d714ae11e1d7669ef28b9096af6d5dc5acf3
       bytes: 2731
@@ -140,6 +148,10 @@ files:
     - path: context/decisions/session-loop-ownership.md
       sha256: 81771e6ce932b01ad80bf54b73a78662e34c3a13a0905fdae7d5cbac5bb76a75
       bytes: 1781
+      kind: decision
+    - path: context/decisions/session-memory.md
+      sha256: 9c262e8e04829e5f2ffa8d0012f5688dd65dff8aee11657d693542be65d65245
+      bytes: 1657
       kind: decision
     - path: context/decisions/session-mode-selection.md
       sha256: 92a4cdd76b04d454259ded5cb7c87bf32922c08802d467227521bae7cbea7fb0
