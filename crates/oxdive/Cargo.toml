@@ -13,6 +13,9 @@ gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
 tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 thiserror = "2"
+async-trait = "0.1"
+futures-util = "0.3"
+bytes = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
@@ -22,15 +25,27 @@ agent-client-protocol = { version = "5", features = ["process", "stdio"] }
 agent-client-protocol-rmcp = "5"
 rmcp = { version = "3", features = ["server", "client", "transport-io"] }
 xcap = "0.10"
-enigo = "0.6"
+enigo = { version = "0.6", features = ["wayland"] }
 xa11y = "0.16"
 rdev = "0.5"
+image = "0.25"
 cpal = "0.18"
 portable-pty = "0.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-atspi = "0.30"
-ashpd = { version = "0.13", default-features = false }
+atspi = { version = "0.30", features = ["connection", "proxies", "zbus"] }
+# default-features=false required: its `tokio` default conflicts with
+# gpui's `async-io`. Runtime comes via gpui; we add the portal modules.
+# no `pipewire` feature — ashpd-0.13's pipewire ^0.9 conflicts with
+# xcap's pipewire 0.10 on the `links = "pipewire-0.3"` value; xcap owns
+# the capture path anyway.
+ashpd = { version = "0.13", default-features = false, features = [
+    "remote_desktop",
+    "global_shortcuts",
+    "screencast",
+    "screenshot",
+    "raw_handle",
+] }
 wl-cast = "0.2"
 
 [target.'cfg(windows)'.dependencies]

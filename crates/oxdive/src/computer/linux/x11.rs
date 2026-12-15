@@ -1,0 +1,516 @@
+//! X11 legs: xcap capture (also covers Wayland via xcap's portal path —
+//! one leg, xcap picks internally), enigo x11rb input, rdev hotkey.
+
+use bytes::Bytes;
+use oxdive_core::action::{Action, Modifier, ScrollArgs, Target};
+use oxdive_core::computer::{DisplayInfo, Frame, FrameFormat};
+use oxdive_core::{Error, Result};
+use tokio::sync::mpsc;
+
+use super::super::{Capture, Hotkey, HotkeyEvent, Input};
+use super::detect::SessionProbe;
+
+/// xcap-backed capture — used on both session kinds (xcap internally
+/// selects xcb on X11 and the ashpd portal on Wayland).
+pub struct XcapCapture;
+
+impl XcapCapture {
+    /// Construction only fails on hard xcap errors; per-call failures
+    /// (portal consent pending) surface as `Ok(None)` frames.
+    pub fn new(_probe: &SessionProbe) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+fn displays() -> Result<Vec<(u32, xcap::Monitor)>> {
+    let monitors =
+        xcap::Monitor::all().map_err(|e| Error::Substrate(format!("xcap monitors: {e}")))?;
+    Ok(monitors
+        .into_iter()
+        .enumerate()
+        .map(|(i, m)| (i as u32, m))
+        .collect())
+}
+
+#[async_trait::async_trait]
+impl Capture for XcapCapture {
+    fn displays(&self) -> Result<Vec<DisplayInfo>> {
+        displays().map(|ms| {
+            ms.into_iter()
+                .filter_map(|(i, m)| {
+                    Some(DisplayInfo {
+                        id: i,
+                        bounds: oxdive_core::action::Rect {
+                            x: m.x().ok()?,
+                            y: m.y().ok()?,
+                            w: m.width().ok()?,
+                            h: m.height().ok()?,
+                        },
+                        scale: m.scale_factor().unwrap_or(1.0),
+                        primary: m.is_primary().unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+    }
+
+    async fn frame(&self, display_id: u32) -> Result<Option<Frame>> {
+        let monitor = displays()?
+            .into_iter()
+            .find(|(i, _)| *i == display_id)
+            .map(|(_, m)| m);
+        let Some(monitor) = monitor else {
+            return Err(Error::Substrate(format!("no display {display_id}")));
+        };
+        // xcap capture blocks on X11 round-trips / portal I/O.
+        let img = tokio::task::spawn_blocking(move || monitor.capture_image())
+            .await
+            .map_err(|e| Error::Substrate(format!("capture join: {e}")))?
+            .map_err(|e| Error::Substrate(format!("xcap capture: {e}")))?;
+        Ok(Some(Frame {
+            display_id,
+            width: img.width(),
+            height: img.height(),
+            format: FrameFormat::Rgba,
+            data: Bytes::from(img.into_raw()),
+        }))
+    }
+}
+
+/// enigo x11rb input (XTest) — the full-coverage X11 input leg.
+pub struct X11Input {
+    enigo: std::sync::Mutex<enigo::Enigo>,
+}
+
+impl X11Input {
+    /// `Enigo::new` fails without an X display → leg stays absent.
+    pub fn new() -> Result<Self> {
+        Self::with_settings(enigo::Settings {
+            linux_delay: 2,
+            ..Default::default()
+        })
+    }
+
+    /// Wayland variant — steers enigo onto its `wayland` backend (wlr
+    /// virtual-pointer/keyboard). Used by the wlroots leg.
+    pub fn new_wayland() -> Result<Self> {
+        Self::with_settings(enigo::Settings {
+            linux_delay: 2,
+            wayland_display: std::env::var("WAYLAND_DISPLAY").ok(),
+            ..Default::default()
+        })
+    }
+
+    fn with_settings(settings: enigo::Settings) -> Result<Self> {
+        let enigo = enigo::Enigo::new(&settings)
+            .map_err(|e| Error::Substrate(format!("enigo connect: {e}")))?;
+        Ok(Self {
+            enigo: std::sync::Mutex::new(enigo),
+        })
+    }
+}
+
+/// Map our modifier set to enigo keys, in press order.
+fn enigo_modifiers(mods: &[Modifier]) -> Vec<enigo::Key> {
+    mods.iter()
+        .map(|m| match m {
+            Modifier::Ctrl => enigo::Key::Control,
+            Modifier::Alt => enigo::Key::Alt,
+            Modifier::Shift => enigo::Key::Shift,
+            Modifier::Meta => enigo::Key::Meta,
+        })
+        .collect()
+}
+
+/// Normalize a canonical key name to an enigo `Key`. Single chars take
+/// the Unicode path; named keys map to enum variants.
+pub(crate) fn enigo_key(key: &str) -> Result<enigo::Key> {
+    use enigo::Key;
+    let k = super::super::resolve::normalize_key_name(key);
+    Ok(match k.as_str() {
+        "enter" | "return" => Key::Return,
+        "tab" => Key::Tab,
+        "space" => Key::Space,
+        "backspace" => Key::Backspace,
+        "delete" | "del" => Key::Delete,
+        "escape" | "esc" => Key::Escape,
+        "up" => Key::UpArrow,
+        "down" => Key::DownArrow,
+        "left" => Key::LeftArrow,
+        "right" => Key::RightArrow,
+        "home" => Key::Home,
+        "end" => Key::End,
+        "pageup" | "pgup" => Key::PageUp,
+        "pagedown" | "pgdn" => Key::PageDown,
+        "capslock" => Key::CapsLock,
+        "ctrl" | "control" => Key::Control,
+        "alt" => Key::Alt,
+        "shift" => Key::Shift,
+        "meta" | "super" | "cmd" | "win" => Key::Meta,
+        s if s.len() == 1 => Key::Unicode(s.chars().next().unwrap()),
+        s if s.starts_with('f') && s[1..].parse::<u8>().is_ok_and(|n| (1..=35).contains(&n)) => {
+            fn_key(s)
+        }
+        _ => return Err(Error::Unsupported(format!("key name: {key}"))),
+    })
+}
+
+fn fn_key(s: &str) -> enigo::Key {
+    use enigo::Key;
+    match s {
+        "f1" => Key::F1,
+        "f2" => Key::F2,
+        "f3" => Key::F3,
+        "f4" => Key::F4,
+        "f5" => Key::F5,
+        "f6" => Key::F6,
+        "f7" => Key::F7,
+        "f8" => Key::F8,
+        "f9" => Key::F9,
+        "f10" => Key::F10,
+        "f11" => Key::F11,
+        "f12" => Key::F12,
+        _ => Key::F13, // F13-F35 rare; clamp
+    }
+}
+
+/// Map an enigo failure into the contract error type.
+fn ie(e: enigo::InputError) -> Error {
+    Error::Substrate(format!("enigo: {e}"))
+}
+
+/// Translate resolved point targets into enigo calls — the shared
+/// actuation core, kept separate from the `Input` impl for testing.
+fn act_with(
+    enigo: &mut enigo::Enigo,
+    resolve: impl Fn(&Target) -> Result<(i32, i32)>,
+    action: &Action,
+) -> Result<()> {
+    use enigo::{Button, Coordinate, Direction, Keyboard, Mouse};
+    let point = |t: &Target| resolve(t);
+    match action {
+        Action::Move(a) | Action::PointerEmphasis(a) => {
+            let (x, y) = point(&a.target)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+        }
+        Action::LeftClick(a) => {
+            let (x, y) = point(&a.target)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            enigo.button(Button::Left, Direction::Click).map_err(ie)?;
+        }
+        Action::RightClick(a) => {
+            let (x, y) = point(&a.target)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            enigo.button(Button::Right, Direction::Click).map_err(ie)?;
+        }
+        Action::MiddleClick(a) => {
+            let (x, y) = point(&a.target)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            enigo.button(Button::Middle, Direction::Click).map_err(ie)?;
+        }
+        Action::DoubleClick(a) => {
+            let (x, y) = point(&a.target)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            enigo.button(Button::Left, Direction::Click).map_err(ie)?;
+            enigo.button(Button::Left, Direction::Click).map_err(ie)?;
+        }
+        Action::Drag(a) => {
+            let (x, y) = point(&a.from)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            enigo.button(Button::Left, Direction::Press).map_err(ie)?;
+            for p in a.path.as_deref().unwrap_or(&[]) {
+                let (x, y) = point(&Target::Point {
+                    display_id: p.display_id,
+                    x: p.x,
+                    y: p.y,
+                })?;
+                enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            }
+            let (x, y) = point(&a.to)?;
+            enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+            enigo.button(Button::Left, Direction::Release).map_err(ie)?;
+        }
+        Action::Scroll(a) => scroll(enigo, a, &point)?,
+        Action::Type(a) => enigo.text(&a.text).map(|_| ()).map_err(ie)?,
+        Action::Key(a) => {
+            let mods = enigo_modifiers(&a.modifiers);
+            for m in &mods {
+                enigo.key(*m, Direction::Press).map_err(ie)?;
+            }
+            let r = enigo.key(enigo_key(&a.key)?, Direction::Click);
+            for m in mods.iter().rev() {
+                enigo.key(*m, Direction::Release).map_err(ie)?;
+            }
+            r.map_err(ie)?;
+        }
+        Action::CursorPosition | Action::Screenshot | Action::Wait { .. } => {}
+        _ => {
+            return Err(Error::Unsupported(format!(
+                "action {action:?} not an input action"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn scroll(
+    enigo: &mut enigo::Enigo,
+    a: &ScrollArgs,
+    point: &dyn Fn(&Target) -> Result<(i32, i32)>,
+) -> Result<()> {
+    use enigo::{Axis, Coordinate, Mouse};
+    if let Some(t) = &a.target {
+        let (x, y) = point(t)?;
+        enigo.move_mouse(x, y, Coordinate::Abs).map_err(ie)?;
+    }
+    // Canonical units: dy>0 scrolls down — enigo vertical positive = down.
+    if a.dy != 0 {
+        enigo.scroll(a.dy, Axis::Vertical).map_err(ie)?;
+    }
+    if a.dx != 0 {
+        enigo.scroll(a.dx, Axis::Horizontal).map_err(ie)?;
+    }
+    Ok(())
+}
+
+#[async_trait::async_trait]
+impl Input for X11Input {
+    async fn act(&self, action: &Action) -> Result<()> {
+        // X11Input never resolves Ax itself — mod.rs::pre_resolve already
+        // converted Ax targets into bounds_hint Points upstream; here a
+        // residual Ax target means no bounds_hint, which is an error.
+        let resolve = |t: &Target| -> Result<(i32, i32)> {
+            match t {
+                Target::Point { x, y, .. } => Ok((*x, *y)),
+                Target::Ax(sel) => sel
+                    .bounds_hint
+                    .map(|r| (r.x + r.w as i32 / 2, r.y + r.h as i32 / 2))
+                    .ok_or_else(|| Error::Substrate("unresolved ax target reached input".into())),
+            }
+        };
+        let mut enigo = self.enigo.lock().unwrap();
+        let enigo = &mut *enigo;
+        act_with(enigo, resolve, action)
+    }
+
+    fn pointer_pos(&self) -> Option<(i32, i32)> {
+        use enigo::Mouse;
+        self.enigo.lock().unwrap().location().ok()
+    }
+}
+
+/// rdev-backed global-listen leg with a chord-matching state machine.
+/// Default chords (`wayland-legs`/SkyDive parity): `Ctrl+Alt+Space`
+/// summons the bar (id 0), double-`Esc` stops (id 1).
+pub struct RdevHotkey {
+    chords: Vec<Chord>,
+}
+
+/// A chord spec the tracker fires on.
+#[derive(Debug, Clone)]
+pub struct Chord {
+    /// Hotkey id emitted on match.
+    pub id: u32,
+    /// Trigger key name (normalized).
+    pub trigger: String,
+    /// Required held modifiers.
+    pub modifiers: Vec<Modifier>,
+    /// Required press count within the window (double-esc = 2).
+    pub count: u8,
+}
+
+/// Pure chord tracker: feed rdev events, get fired ids. Hermetic —
+/// `mod tests` cover the state machine.
+pub struct ChordTracker {
+    chords: Vec<Chord>,
+    held_mods: Vec<Modifier>,
+    last_esc: Option<std::time::Instant>,
+}
+
+impl ChordTracker {
+    /// New tracker over chord specs.
+    pub fn new(chords: Vec<Chord>) -> Self {
+        Self {
+            chords,
+            held_mods: Vec::new(),
+            last_esc: None,
+        }
+    }
+
+    fn is_modifier(key: &rdev::Key) -> Option<Modifier> {
+        Some(match key {
+            rdev::Key::ControlLeft | rdev::Key::ControlRight => Modifier::Ctrl,
+            rdev::Key::Alt | rdev::Key::AltGr => Modifier::Alt,
+            rdev::Key::ShiftLeft | rdev::Key::ShiftRight => Modifier::Shift,
+            rdev::Key::MetaLeft | rdev::Key::MetaRight => Modifier::Meta,
+            _ => return None,
+        })
+    }
+
+    fn key_name(key: &rdev::Key) -> String {
+        format!("{key:?}").to_lowercase()
+    }
+
+    /// Feed one rdev event; `Some(id)` when a chord fires.
+    pub fn feed(&mut self, ev: &rdev::Event) -> Option<u32> {
+        match ev.event_type {
+            rdev::EventType::KeyPress(k) => {
+                if let Some(m) = Self::is_modifier(&k) {
+                    if !self.held_mods.contains(&m) {
+                        self.held_mods.push(m);
+                    }
+                    return None;
+                }
+                let name = Self::key_name(&k);
+                for chord in &self.chords {
+                    if Self::key_name(&k) == chord.trigger
+                        && chord.modifiers.iter().all(|m| self.held_mods.contains(m))
+                    {
+                        if chord.count <= 1 {
+                            return Some(chord.id);
+                        }
+                        // multi-press within 600ms window
+                        let now = std::time::Instant::now();
+                        let armed = self
+                            .last_esc
+                            .is_some_and(|t| now.duration_since(t).as_millis() < 600);
+                        self.last_esc = Some(now);
+                        if armed {
+                            self.last_esc = None;
+                            return Some(chord.id);
+                        }
+                        return None;
+                    }
+                    let _ = name;
+                }
+                None
+            }
+            rdev::EventType::KeyRelease(k) => {
+                if let Some(m) = Self::is_modifier(&k) {
+                    self.held_mods.retain(|h| *h != m);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+impl RdevHotkey {
+    /// Default chords: id 0 = Ctrl+Alt+Space (summon), id 1 = Esc×2 (stop).
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            chords: vec![
+                Chord {
+                    id: 0,
+                    trigger: "space".into(),
+                    modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+                    count: 1,
+                },
+                Chord {
+                    id: 1,
+                    trigger: "escape".into(),
+                    modifiers: vec![],
+                    count: 2,
+                },
+            ],
+        })
+    }
+}
+
+impl Hotkey for RdevHotkey {
+    fn listen(&self) -> Result<mpsc::Receiver<HotkeyEvent>> {
+        let (tx, rx) = mpsc::channel(64);
+        let mut tracker = ChordTracker::new(self.chords.clone());
+        std::thread::spawn(move || {
+            let r = rdev::listen(move |ev| {
+                if let Some(id) = tracker.feed(&ev) {
+                    let _ = tx.blocking_send(HotkeyEvent { id });
+                }
+            });
+            if let Err(e) = r {
+                tracing::warn!("rdev listen ended: {e:?}");
+            }
+        });
+        Ok(rx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rdev::{EventType, Key};
+
+    fn press(k: Key) -> rdev::Event {
+        rdev::Event {
+            time: std::time::SystemTime::now(),
+            name: None,
+            event_type: EventType::KeyPress(k),
+        }
+    }
+    fn release(k: Key) -> rdev::Event {
+        rdev::Event {
+            time: std::time::SystemTime::now(),
+            name: None,
+            event_type: EventType::KeyRelease(k),
+        }
+    }
+
+    #[test]
+    fn chord_fires_on_trigger_with_mods() {
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 0,
+            trigger: "space".into(),
+            modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+            count: 1,
+        }]);
+        assert_eq!(t.feed(&press(Key::ControlLeft)), None);
+        assert_eq!(t.feed(&press(Key::Alt)), None);
+        assert_eq!(t.feed(&press(Key::Space)), Some(0));
+    }
+
+    #[test]
+    fn chord_needs_all_mods() {
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 0,
+            trigger: "space".into(),
+            modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+            count: 1,
+        }]);
+        t.feed(&press(Key::ControlLeft));
+        assert_eq!(t.feed(&press(Key::Space)), None);
+    }
+
+    #[test]
+    fn release_clears_mod() {
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 0,
+            trigger: "space".into(),
+            modifiers: vec![Modifier::Ctrl],
+            count: 1,
+        }]);
+        t.feed(&press(Key::ControlLeft));
+        t.feed(&release(Key::ControlLeft));
+        assert_eq!(t.feed(&press(Key::Space)), None);
+    }
+
+    #[test]
+    fn double_esc_fires_on_second() {
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 1,
+            trigger: "escape".into(),
+            modifiers: vec![],
+            count: 2,
+        }]);
+        assert_eq!(t.feed(&press(Key::Escape)), None);
+        assert_eq!(t.feed(&press(Key::Escape)), Some(1));
+    }
+
+    #[test]
+    fn enigo_key_names() {
+        assert_eq!(enigo_key("enter").unwrap(), enigo::Key::Return);
+        assert_eq!(enigo_key("f4").unwrap(), enigo::Key::F4);
+        assert_eq!(enigo_key("a").unwrap(), enigo::Key::Unicode('a'));
+        assert!(enigo_key("bogus_key_name").is_err());
+    }
+}

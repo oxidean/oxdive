@@ -8,5 +8,16 @@ mod session;
 mod ui;
 
 fn main() {
+    // OXDIVE_PROBE=1 — print the detected substrate capabilities and
+    // exit. Manual debugging aid until WI-0004 wires the real shell.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("OXDIVE_PROBE").is_some() {
+        use oxdive_core::computer::Computer;
+        let c = computer::LinuxComputer::detect();
+        eprintln!("caps: {:?}", c.capabilities());
+        eprintln!("pointer: {:?}", c.pointer_pos());
+        eprintln!("hotkey leg: {}", c.hotkey_events().is_some());
+        return;
+    }
     ui::run_bar_placeholder();
 }

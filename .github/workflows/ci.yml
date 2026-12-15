@@ -26,7 +26,8 @@ jobs:
             libfontconfig-dev libwayland-dev libxkbcommon-dev \
             libxcb1-dev libxkbcommon-x11-dev libvulkan-dev \
             libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
-            libasound2-dev libdbus-1-dev
+            libasound2-dev libdbus-1-dev \
+            xvfb dbus-x11 at-spi2-core xdotool
 
       - uses: taiki-e/install-action@v2
         with:
@@ -35,6 +36,13 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
+      # Display-gated substrate tests (substrate-testing ADR) — real X
+      # display + a11y bus under xvfb/dbus.
+      - name: substrate display tests
+        run: |
+          OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
+            sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
+                   xvfb-run -a cargo test -p oxdive -- --ignored'
       - run: cargo deny check
       - run: cargo build --workspace
       - run: cargo doc -p oxdive-core --no-deps
