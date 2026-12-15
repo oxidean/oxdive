@@ -22,7 +22,10 @@ use crate::computer::InputEvent;
 
 /// Quiet-time after the last real user input before a paused session
 /// resumes (takeover-detection ADR).
+#[cfg(not(test))]
 const TAKEOVER_QUIET: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const TAKEOVER_QUIET: Duration = Duration::from_millis(60);
 
 /// What the loop asks of its UI surface. WI-6's surface is a console;
 /// WI-3/4 replace it with the bar/overlay — the contract stays.
@@ -77,6 +80,12 @@ impl UiSink for ConsoleSink {
     }
 }
 
+/// Work held while the user is driving — order preserved.
+enum HeldItem {
+    Batch(ActionBatch),
+    Permission(Box<Action>, String),
+}
+
 /// The agent loop. Owns every moving part except the provider's wire.
 pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     executor: Executor<C, O>,
@@ -85,13 +94,15 @@ pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     events: mpsc::Receiver<Event>,
     input_events: Option<mpsc::Receiver<InputEvent>>,
     ui: U,
+    /// Whether the provider wants frames in observations (--vision).
+    vision: bool,
     /// Results awaiting the next prompt — one per processed batch.
     pending_results: Vec<TurnResult>,
     /// Takeover pause state.
     last_activity: Option<Instant>,
     paused: bool,
-    /// Batches held while the user is driving.
-    held: VecDeque<ActionBatch>,
+    /// Batches/asks held while the user is driving.
+    held: VecDeque<HeldItem>,
 }
 
 impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
@@ -101,6 +112,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         mut session: Box<dyn Session>,
         input_events: Option<mpsc::Receiver<InputEvent>>,
         ui: U,
+        vision: bool,
     ) -> Result<Self> {
         let caps = computer.capabilities();
         if !caps.input_pointer && !caps.input_keyboard {
@@ -119,6 +131,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             events,
             input_events,
             ui,
+            vision,
             pending_results: Vec::new(),
             last_activity: None,
             paused: false,
@@ -128,6 +141,8 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
 
     /// Run the task to completion. Returns the terminal status.
     pub async fn run(&mut self, task: &str) -> Result<SessionStatus> {
+        // A fresh instruction starts a fresh decision cycle.
+        self.gate.clear_denied();
         let caps = self.executor.computer().capabilities();
         if !caps.capture {
             self.ui.warn("no screen capture — running AX/blind");
@@ -136,7 +151,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             .executor
             .computer()
             .observe(ObserveHint {
-                frame: caps.capture,
+                frame: self.vision && caps.capture,
                 ax: caps.ax,
             })
             .await
@@ -191,10 +206,9 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         self.ui.status(SessionStatus::Done);
                         return Ok(SessionStatus::Done);
                     }
-                    InputEvent::Chord(_) => {
-                        self.paused = !self.paused;
-                        self.ui.status(if self.paused { SessionStatus::Paused } else { SessionStatus::Listening });
-                    }
+                    // Other chords (summon = 0) belong to the bar (WI-4);
+                    // pause is Activity-driven only.
+                    InputEvent::Chord(_) => {}
                     InputEvent::Activity => {
                         self.last_activity = Some(Instant::now());
                         if !self.paused {
@@ -205,23 +219,25 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     }
                 },
                 _ = quiet_tick.tick(), if self.paused => {
-                    if let Some(t) = self.last_activity && t.elapsed() <= TAKEOVER_QUIET {
-                        // still inside the quiet window — keep holding
-                    } else if self.last_activity.is_some() {
+                    // paused implies last_activity.is_some()
+                    if self.last_activity.is_some_and(|t| t.elapsed() > TAKEOVER_QUIET) {
                         self.paused = false;
                         self.last_activity = None;
                         self.gate.set_takeover_active(false);
                         self.ui.status(SessionStatus::Listening);
-                        // Drain anything held during the pause.
-                        while let Some(b) = self.held.pop_front() {
-                            if let Some(s) = self.on_batch(b).await {
+                        // Drain everything held during the pause, in order.
+                        while let Some(item) = self.held.pop_front() {
+                            let s = match item {
+                                HeldItem::Batch(b) => self.on_batch(b).await,
+                                HeldItem::Permission(a, r) => {
+                                    self.on_permission(*a, r).await;
+                                    None
+                                }
+                            };
+                            if let Some(s) = s {
                                 return Ok(s);
                             }
                         }
-                    } else {
-                        self.paused = false;
-                        self.gate.set_takeover_active(false);
-                        self.ui.status(SessionStatus::Listening);
                     }
                 }
             }
@@ -232,30 +248,36 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
     /// Returns `Some(status)` when a `Done` control action lands — the
     /// outer loop must stop; `recv()` alone can't terminate since the
     /// provider holds the send side open.
+    ///
+    /// Results-channel contract: each provider batch produces exactly
+    /// one `TurnResult` (results-channel ADR); denials/drops fold into
+    /// its summary — the tool result is how the provider learns of
+    /// them (never silent).
     async fn on_batch(&mut self, batch: ActionBatch) -> Option<SessionStatus> {
         if self.paused {
-            self.held.push_back(batch);
+            self.held.push_back(HeldItem::Batch(batch));
             return None;
         }
         let mut current = batch;
+        let mut acc = TurnAcc::default();
+        let mut done: Option<String> = None;
         // Iterative resubmission per gate-ownership ADR.
         loop {
             let records = self.executor.run_batch(&current).await;
             let app = "desktop";
             let out = GateRunner::process(records, &self.gate, app);
-            let mut done: Option<String> = None;
-            let mut steer: Option<String> = None;
-            self.collect_results(&out.executed, &mut done, &mut steer)
-                .await;
-            if !out.dropped.is_empty() {
-                self.ui
-                    .warn(&format!("gate dropped {} action(s)", out.dropped.len()));
+            self.accumulate(&out.executed, &mut acc, &mut done).await;
+            for a in &out.dropped {
+                self.ui.warn("gate dropped a held action");
+                acc.parts
+                    .push(format!("dropped (gate denied/halted): {a:?}"));
+                acc.ok = false;
             }
             // Gate-allowed held actions run now — `run_approved` skips
             // the consequential re-split that `run_batch` applies.
             if !out.approved_tail.actions.is_empty() {
                 let recs = self.executor.run_approved(&out.approved_tail).await;
-                self.collect_results(&recs, &mut done, &mut steer).await;
+                self.accumulate(&recs, &mut acc, &mut done).await;
             }
             if let Some(req) = out.review.first() {
                 // Review boundary — decide; on approve, run the vetted
@@ -269,7 +291,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         actions: vec![req.action.clone()],
                     };
                     let recs = self.executor.run_approved(&one).await;
-                    self.collect_results(&recs, &mut done, &mut steer).await;
+                    self.accumulate(&recs, &mut acc, &mut done).await;
                     if !out.pending_tail.is_empty() {
                         current = ActionBatch {
                             schema_version: SCHEMA_VERSION,
@@ -280,52 +302,62 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 } else {
                     self.gate.deny();
                     self.ui.warn("action denied — later actions dropped");
+                    acc.ok = false;
+                    acc.parts.push(format!("#{}: denied by user", req.index));
+                    if !out.pending_tail.is_empty() {
+                        acc.parts.push(format!(
+                            "denied: {} pending action(s) dropped",
+                            out.pending_tail.len()
+                        ));
+                    }
                 }
-            }
-            if let Some(q) = steer {
-                let _ = self.session.steer(q).await;
             }
             if let Some(s) = done {
                 self.ui.chunk(&s);
                 self.ui.status(SessionStatus::Done);
                 return Some(SessionStatus::Done);
             }
-            // Settled — send results back if any were collected.
+            // Settled — one TurnResult for the whole provider batch.
+            if !acc.parts.is_empty() {
+                self.pending_results.push(acc.into_result());
+            }
             if !self.pending_results.is_empty() {
                 let results = std::mem::take(&mut self.pending_results);
                 let obs = self
                     .executor
                     .computer()
                     .observe(ObserveHint {
-                        frame: self.executor.computer().capabilities().capture,
+                        frame: self.vision && self.executor.computer().capabilities().capture,
                         ax: self.executor.computer().capabilities().ax,
                     })
                     .await
                     .ok();
-                let _ = self
+                if let Err(e) = self
                     .session
                     .prompt(Prompt {
                         text: String::new(),
                         observation: obs,
                         results: Some(results),
                     })
-                    .await;
+                    .await
+                {
+                    self.ui.warn(&format!("results prompt failed: {e}"));
+                    self.ui.status(SessionStatus::Failed);
+                    return Some(SessionStatus::Failed);
+                }
             }
             return None;
         }
     }
 
     /// Executed/control records → TurnResult accumulation + control
-    /// extraction. One TurnResult per batch the provider emitted —
-    /// the adapter maps them FIFO onto pending tool_call ids.
-    async fn collect_results(
+    /// extraction. Callers push ONE TurnResult per provider batch.
+    async fn accumulate(
         &mut self,
         executed: &[ExecRecord],
+        acc: &mut TurnAcc,
         done: &mut Option<String>,
-        steer: &mut Option<String>,
     ) {
-        let mut parts = Vec::new();
-        let mut ok = true;
         for rec in executed {
             match rec {
                 ExecRecord::Executed {
@@ -335,33 +367,37 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     ..
                 } => {
                     if !*o {
-                        ok = false;
+                        acc.ok = false;
                     }
-                    parts.push(match error {
+                    acc.parts.push(match error {
                         Some(e) => format!("#{index}: error {e}"),
                         None => format!("#{index}: ok"),
                     });
                 }
-                ExecRecord::Control { action, .. } => match action {
+                ExecRecord::Control { index, action } => match action {
                     Action::Done { summary } => *done = Some(summary.clone()),
-                    Action::AskUser { question } => *steer = Some(self.ui.ask(question).await),
+                    Action::AskUser { question } => {
+                        let answer = self.ui.ask(question).await;
+                        // The answer goes back inside this batch's tool
+                        // result — the provider's one pending call stays
+                        // answered by its own TurnResult.
+                        acc.parts
+                            .push(format!("#{index}: user answered \"{answer}\""));
+                    }
                     _ => {}
                 },
                 ExecRecord::NeedsReview { .. } => {}
             }
         }
-        if !parts.is_empty() {
-            self.pending_results.push(TurnResult {
-                call_id: String::new(), // adapter positional-pops its FIFO
-                ok,
-                error: None,
-                summary: parts.join(", "),
-            });
-        }
     }
 
     /// `Event::Permission` — same review path as a held gate action.
     async fn on_permission(&mut self, action: Action, reason: String) {
+        if self.paused {
+            self.held
+                .push_back(HeldItem::Permission(Box::new(action), reason));
+            return;
+        }
         let req = ReviewRequest {
             index: 0,
             action: action.clone(),
@@ -370,23 +406,45 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             .warn(&format!("provider requests permission: {reason}"));
         if self.ui.review(&req).await {
             self.gate.approve(&action, "desktop");
-            let batch = ActionBatch {
-                schema_version: SCHEMA_VERSION,
-                actions: vec![action],
-            };
-            let _ = self.session.steer("approved — proceed".into()).await;
-            let _ = batch; // the provider re-emits it post-approval
+            // The provider re-emits the action post-approval.
+            if let Err(e) = self.session.steer("approved — proceed".into()).await {
+                self.ui.warn(&format!("steer failed: {e}"));
+            }
         } else {
             self.ui.warn("permission denied");
-            let _ = self.session.steer("permission denied by user".into()).await;
+            if let Err(e) = self.session.steer("permission denied by user".into()).await {
+                self.ui.warn(&format!("steer failed: {e}"));
+            }
         }
     }
 }
 
-/// `select!` helper: a future that pends forever when there's no leg.
+/// One provider batch's accumulated turn result — parts + ok flag.
+#[derive(Default)]
+struct TurnAcc {
+    parts: Vec<String>,
+    ok: bool,
+}
+
+impl TurnAcc {
+    fn into_result(self) -> TurnResult {
+        TurnResult {
+            call_id: String::new(), // adapter positional-pops its FIFO
+            ok: self.ok,
+            error: None,
+            summary: self.parts.join(", "),
+        }
+    }
+}
+
+/// `select!` helper: a future that pends forever when there's no leg —
+/// including a closed channel (a `None` recv must not hot-loop).
 async fn next_input(rx: &mut Option<mpsc::Receiver<InputEvent>>) -> InputEvent {
     match rx {
-        Some(r) => r.recv().await.unwrap_or(InputEvent::Chord(99)),
+        Some(r) => match r.recv().await {
+            Some(ie) => ie,
+            None => std::future::pending().await, // sender dropped — leg dead
+        },
         None => std::future::pending().await,
     }
 }
@@ -394,70 +452,95 @@ async fn next_input(rx: &mut Option<mpsc::Receiver<InputEvent>>) -> InputEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxdive_core::action::{Action, ActionBatch, PointerArgs, Target};
+    use oxdive_core::action::{Action, ActionBatch, PointerArgs, Target, TypeArgs};
     use oxdive_core::fake::{FakeComputer, FakeOverlay};
     use oxdive_core::provider::Session;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
 
+    /// Journals the test asserts on — shared via Arc so the boxed
+    /// session inside the loop stays inspectable.
+    #[derive(Default)]
+    struct Journal {
+        /// (text, result summaries) per prompt.
+        prompts: Mutex<Vec<(String, Vec<String>)>>,
+        steers: Mutex<Vec<String>>,
+        cancelled: Mutex<bool>,
+    }
+
     /// Scripted session — each `prompt` pops the next event wave into
     /// the channel; steers/cancels/prompts are journaled.
     struct ScriptedSession {
-        script: Mutex<VecDeque<Vec<Event>>>,
-        prompts: Mutex<Vec<(String, usize)>>,
-        steers: Mutex<Vec<String>>,
-        cancelled: Mutex<bool>,
+        script: Mutex<VecDeque<(u64, Vec<Event>)>>,
+        journal: Arc<Journal>,
         tx: mpsc::Sender<Event>,
         rx: Mutex<Option<mpsc::Receiver<Event>>>,
     }
 
     impl ScriptedSession {
-        fn new(script: Vec<Vec<Event>>) -> (Self, Arc<ScriptedProbe>) {
+        fn new(script: Vec<Vec<Event>>) -> (Self, Arc<Journal>) {
+            Self::timed(script.into_iter().map(|w| (0, w)).collect())
+        }
+
+        /// `(delay_ms, wave)` — a wave lands after the delay, letting
+        /// tests order provider events against input events.
+        fn timed(script: Vec<(u64, Vec<Event>)>) -> (Self, Arc<Journal>) {
             let (tx, rx) = mpsc::channel(EVENTS_CAP);
-            let probe = Arc::new(ScriptedProbe::default());
+            let journal = Arc::new(Journal::default());
             (
                 Self {
                     script: Mutex::new(script.into()),
-                    prompts: Mutex::new(Vec::new()),
-                    steers: Mutex::new(Vec::new()),
-                    cancelled: Mutex::new(false),
+                    journal: journal.clone(),
                     tx,
                     rx: Mutex::new(Some(rx)),
                 },
-                probe,
+                journal,
             )
         }
-    }
-
-    /// Shared assertion surface — the test inspects what the loop did.
-    #[derive(Default)]
-    struct ScriptedProbe {
-        _private: (),
     }
 
     #[async_trait]
     impl Session for ScriptedSession {
         async fn prompt(&self, p: Prompt) -> Result<()> {
-            self.prompts.lock().unwrap().push((
-                p.text.clone(),
-                p.results.as_ref().map(|r| r.len()).unwrap_or(0),
-            ));
+            let summaries = p
+                .results
+                .unwrap_or_default()
+                .into_iter()
+                .map(|r| r.summary)
+                .collect();
+            self.journal
+                .prompts
+                .lock()
+                .unwrap()
+                .push((p.text.clone(), summaries));
             // Pop under the guard, drop it, then send — a guard held
             // across .await makes the future non-Send.
             let wave = self.script.lock().unwrap().pop_front();
-            if let Some(wave) = wave {
-                for ev in wave {
-                    let _ = self.tx.send(ev).await;
+            if let Some((delay, wave)) = wave {
+                if delay > 0 {
+                    // Spawned so prompt() returns immediately — the loop
+                    // reaches select() before this wave lands.
+                    let tx = self.tx.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(delay)).await;
+                        for ev in wave {
+                            let _ = tx.send(ev).await;
+                        }
+                    });
+                } else {
+                    for ev in wave {
+                        let _ = self.tx.send(ev).await;
+                    }
                 }
             }
             Ok(())
         }
         async fn steer(&self, text: String) -> Result<()> {
-            self.steers.lock().unwrap().push(text);
+            self.journal.steers.lock().unwrap().push(text);
             Ok(())
         }
         async fn cancel(&self) -> Result<()> {
-            *self.cancelled.lock().unwrap() = true;
+            *self.journal.cancelled.lock().unwrap() = true;
             Ok(())
         }
         fn take_events(&mut self) -> Option<mpsc::Receiver<Event>> {
@@ -465,44 +548,61 @@ mod tests {
         }
     }
 
-    struct ScriptedUi {
-        answers: Mutex<VecDeque<bool>>,
+    /// What the UI surfaced — shared so the moved-in sink stays
+    /// inspectable.
+    #[derive(Default)]
+    struct UiJournal {
         questions: Mutex<Vec<String>>,
         asks: Mutex<Vec<String>>,
+        statuses: Mutex<Vec<SessionStatus>>,
+    }
+
+    struct ScriptedUi {
+        answers: Mutex<VecDeque<bool>>,
+        journal: Arc<UiJournal>,
     }
 
     impl ScriptedUi {
-        fn approving() -> Self {
-            Self {
-                answers: Mutex::new(vec![true, true, true].into()),
-                questions: Mutex::new(Vec::new()),
-                asks: Mutex::new(Vec::new()),
-            }
+        fn approving() -> (Self, Arc<UiJournal>) {
+            let j = Arc::new(UiJournal::default());
+            (
+                Self {
+                    answers: Mutex::new(vec![true; 8].into()),
+                    journal: j.clone(),
+                },
+                j,
+            )
         }
-        fn denying() -> Self {
-            Self {
-                answers: Mutex::new(vec![false].into()),
-                questions: Mutex::new(Vec::new()),
-                asks: Mutex::new(Vec::new()),
-            }
+        fn denying() -> (Self, Arc<UiJournal>) {
+            let j = Arc::new(UiJournal::default());
+            (
+                Self {
+                    answers: Mutex::new(vec![false].into()),
+                    journal: j.clone(),
+                },
+                j,
+            )
         }
     }
 
     #[async_trait]
     impl UiSink for ScriptedUi {
         async fn review(&mut self, req: &ReviewRequest) -> bool {
-            self.questions
+            self.journal
+                .questions
                 .lock()
                 .unwrap()
                 .push(format!("{:?}", req.action));
             self.answers.lock().unwrap().pop_front().unwrap_or(false)
         }
         async fn ask(&mut self, question: &str) -> String {
-            self.asks.lock().unwrap().push(question.to_string());
+            self.journal.asks.lock().unwrap().push(question.to_string());
             "the answer".into()
         }
         fn chunk(&mut self, _text: &str) {}
-        fn status(&mut self, _status: SessionStatus) {}
+        fn status(&mut self, status: SessionStatus) {
+            self.journal.statuses.lock().unwrap().push(status);
+        }
         fn warn(&mut self, _msg: &str) {}
     }
 
@@ -526,87 +626,126 @@ mod tests {
         })
     }
 
-    /// Read ScriptedSession's journals — session is boxed inside the
-    /// loop, so tests keep the Arc'd halves they need. Rebuild session
-    /// sharing Arc'd state: simpler — make the session fields Arc.
+    /// Result summaries carried by prompts that had `results`.
+    fn result_summaries(j: &Journal) -> Vec<String> {
+        j.prompts
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|(_, r)| r.clone())
+            .collect()
+    }
+
     #[tokio::test]
     async fn full_cycle_batch_executes_then_done() {
         let fake = FakeComputer::new();
         let overlay = FakeOverlay::new();
-        let (sess, _) = ScriptedSession::new(vec![vec![
+        let (sess, j) = ScriptedSession::new(vec![vec![
             batch(vec![click(10, 10, false)]),
             batch(vec![Action::Done {
                 summary: "task complete".into(),
             }]),
         ]]);
-        let mut lo = SessionLoop::new(
-            fake.clone(),
-            overlay,
-            Box::new(sess),
-            None,
-            ScriptedUi::approving(),
-        )
-        .unwrap();
+        let (ui, _) = ScriptedUi::approving();
+        let mut lo =
+            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
         let status = lo.run("do it").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         let journal = fake.journal();
         assert_eq!(journal.len(), 1);
         assert!(matches!(journal[0], Action::LeftClick(_)));
+        // The executed batch's result went back to the provider.
+        assert!(
+            result_summaries(&j).iter().any(|s| s.contains("#0: ok")),
+            "expected a results prompt carrying the click result"
+        );
     }
 
     #[tokio::test]
     async fn consequential_review_approve_resubmits() {
         let fake = FakeComputer::new();
         let overlay = FakeOverlay::new();
-        let (sess, _) = ScriptedSession::new(vec![vec![
+        let (sess, j) = ScriptedSession::new(vec![vec![
             batch(vec![click(5, 5, true)]),
             batch(vec![Action::Done {
                 summary: "done".into(),
             }]),
         ]]);
-        let mut lo = SessionLoop::new(
-            fake.clone(),
-            overlay,
-            Box::new(sess),
-            None,
-            ScriptedUi::approving(),
-        )
-        .unwrap();
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo =
+            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
         let status = lo.run("click it").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
-        // The consequential click executed after approval.
-        assert_eq!(fake.journal().len(), 1);
+        assert_eq!(uj.questions.lock().unwrap().len(), 1, "one review asked");
+        assert_eq!(fake.journal().len(), 1, "approved click executed");
+        assert!(result_summaries(&j).iter().any(|s| s.contains("ok")));
+    }
+
+    /// Two consequential actions in one batch: the second re-enters
+    /// `run_batch` as pending_tail and is allowed by the first
+    /// approval's class grant (not silently executed).
+    #[tokio::test]
+    async fn pending_tail_revets_through_run_batch() {
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (sess, j) = ScriptedSession::new(vec![vec![
+            batch(vec![
+                click(5, 5, true),
+                Action::Type(TypeArgs {
+                    text: "hi".into(),
+                    consequential: true,
+                }),
+            ]),
+            batch(vec![Action::Done {
+                summary: "done".into(),
+            }]),
+        ]]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo =
+            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
+        let status = lo.run("two").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        // Click and Type are different ActionClasses — the tail
+        // re-vets through run_batch and prompts its own review.
+        assert_eq!(uj.questions.lock().unwrap().len(), 2);
+        assert_eq!(fake.journal().len(), 2, "both actions executed");
+        assert!(!result_summaries(&j).is_empty());
     }
 
     #[tokio::test]
     async fn denied_review_drops_batch() {
         let fake = FakeComputer::new();
         let overlay = FakeOverlay::new();
-        let (sess, _) = ScriptedSession::new(vec![vec![
+        let (sess, j) = ScriptedSession::new(vec![vec![
             batch(vec![click(5, 5, true), click(9, 9, true)]),
             Event::Done {
                 summary: "ended".into(),
             },
         ]]);
-        let mut lo = SessionLoop::new(
-            fake.clone(),
-            overlay,
-            Box::new(sess),
-            None,
-            ScriptedUi::denying(),
-        )
-        .unwrap();
+        let (ui, _) = ScriptedUi::denying();
+        let mut lo =
+            SessionLoop::new(fake.clone(), overlay, Box::new(sess), None, ui, false).unwrap();
         let status = lo.run("risky").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         // Nothing reached the substrate.
         assert!(fake.journal().is_empty());
+        // …and the provider was told — the denial rides the tool result.
+        let summaries = result_summaries(&j);
+        assert!(
+            summaries.iter().any(|s| s.contains("denied by user")),
+            "provider must see the denial, got {summaries:?}"
+        );
+        assert!(
+            summaries.iter().any(|s| s.contains("dropped")),
+            "dropped pending tail must be reported, got {summaries:?}"
+        );
     }
 
     #[tokio::test]
-    async fn ask_user_steers_answer_back() {
+    async fn ask_user_answer_rides_the_tool_result() {
         let fake = FakeComputer::new();
         let overlay = FakeOverlay::new();
-        let (sess, _) = ScriptedSession::new(vec![vec![
+        let (sess, j) = ScriptedSession::new(vec![vec![
             batch(vec![Action::AskUser {
                 question: "which?".into(),
             }]),
@@ -614,11 +753,18 @@ mod tests {
                 summary: "done".into(),
             },
         ]]);
-        let mut lo =
-            SessionLoop::new(fake, overlay, Box::new(sess), None, ScriptedUi::approving()).unwrap();
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(fake, overlay, Box::new(sess), None, ui, false).unwrap();
         let status = lo.run("ask").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
-        // The question surfaced; the answer was steered back.
+        assert_eq!(uj.asks.lock().unwrap().as_slice(), ["which?"]);
+        assert!(
+            result_summaries(&j)
+                .iter()
+                .any(|s| s.contains("user answered \"the answer\"")),
+            "answer must ride the TurnResult, got {:?}",
+            result_summaries(&j)
+        );
     }
 
     #[tokio::test]
@@ -626,18 +772,31 @@ mod tests {
         let fake = FakeComputer::new();
         let overlay = FakeOverlay::new();
         let (tx, rx) = mpsc::channel(16);
-        let (sess, _) = ScriptedSession::new(vec![vec![Event::Chunk("thinking".into())]]);
-        let mut lo = SessionLoop::new(
-            fake,
-            overlay,
-            Box::new(sess),
-            Some(rx),
-            ScriptedUi::approving(),
-        )
-        .unwrap();
-        // push Esc×2 before run starts — select picks it up.
-        tx.send(InputEvent::Chord(1)).await.unwrap();
+        let (sess, j) = ScriptedSession::new(vec![vec![Event::Chunk("thinking".into())]]);
+        let (ui, _) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(fake, overlay, Box::new(sess), Some(rx), ui, false).unwrap();
+        tx.send(InputEvent::Chord(0)).await.unwrap(); // summon — ignored
+        tx.send(InputEvent::Chord(1)).await.unwrap(); // Esc×2 — halt
         let status = lo.run("x").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        assert!(*j.cancelled.lock().unwrap(), "session must be cancelled");
+    }
+
+    #[tokio::test]
+    async fn closed_input_channel_does_not_wedge() {
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel::<InputEvent>(16);
+        drop(tx); // listener died — the leg must pend, not hot-loop
+        let (sess, _) = ScriptedSession::new(vec![vec![Event::Done {
+            summary: "d".into(),
+        }]]);
+        let (ui, _) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(fake, overlay, Box::new(sess), Some(rx), ui, false).unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(5), lo.run("x"))
+            .await
+            .expect("closed channel must not wedge the loop")
+            .unwrap();
         assert_eq!(status, SessionStatus::Done);
     }
 
@@ -646,23 +805,40 @@ mod tests {
         let fake = FakeComputer::new();
         let overlay = FakeOverlay::new();
         let (tx, rx) = mpsc::channel(16);
-        let (sess, _) = ScriptedSession::new(vec![vec![
-            batch(vec![click(1, 1, false)]),
-            Event::Done {
-                summary: "d".into(),
-            },
-        ]]);
-        let mut lo = SessionLoop::new(
-            fake,
-            overlay,
-            Box::new(sess),
-            Some(rx),
-            ScriptedUi::approving(),
-        )
-        .unwrap();
-        // Real user input → pause; the batch may queue behind it.
+        // wave1 lands 80ms after the prompt; Activity (sent at t≈0)
+        // is the only ready leg until then → pause is deterministic.
+        let (sess, _) = ScriptedSession::timed(vec![
+            (80, vec![batch(vec![click(1, 1, false)])]),
+            (
+                0,
+                vec![Event::Done {
+                    summary: "d".into(),
+                }],
+            ),
+        ]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo =
+            SessionLoop::new(fake.clone(), overlay, Box::new(sess), Some(rx), ui, false).unwrap();
+        // Real user input → pause; the batch queues behind it, then
+        // the quiet window drains it.
         tx.send(InputEvent::Activity).await.unwrap();
         let status = lo.run("x").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
+        let statuses = uj.statuses.lock().unwrap();
+        assert!(
+            statuses.contains(&SessionStatus::Paused),
+            "pause must surface, got {statuses:?}"
+        );
+        let pause_at = statuses.iter().position(|s| *s == SessionStatus::Paused);
+        let listen_after = statuses
+            .iter()
+            .rposition(|s| *s == SessionStatus::Listening);
+        assert!(
+            pause_at.is_some_and(|p| listen_after.is_some_and(|l| l > p)),
+            "Listening must follow Paused, got {statuses:?}"
+        );
+        drop(statuses);
+        // The held batch drained and executed after resume.
+        assert_eq!(fake.journal().len(), 1);
     }
 }

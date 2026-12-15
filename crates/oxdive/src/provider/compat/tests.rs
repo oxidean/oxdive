@@ -317,3 +317,257 @@ async fn live_ollama_smoke() {
     session.cancel().await.ok();
     assert!(!got.is_empty(), "no events from live endpoint");
 }
+
+/// Probe requests carry `tool_choice:"required"` — matcher helper.
+fn probe_marker() -> wiremock::matchers::BodyContainsMatcher {
+    wiremock::matchers::body_string_contains("\"tool_choice\":\"required\"")
+}
+
+#[tokio::test]
+async fn sse_rejected_falls_back_to_non_streaming() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains("\"stream\":true"))
+        .respond_with(ResponseTemplate::new(400).set_body_string("stream unsupported"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains("\"stream\":false"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"stream me\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "fell back"}]}),
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "stream me".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw_done = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done, "non-streaming fallback must complete the turn");
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn extra_headers_applied_to_requests() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("x-tenant", "acme"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "hdr ok"}]}),
+        )))
+        .expect(2) // probe + turn
+        .mount(&server)
+        .await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("headers".into(), json!({"x-tenant": "acme"}));
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    for _ in 0..6 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            break;
+        }
+    }
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn steer_closes_pending_calls_before_user_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    // The steered turn must carry a tool reply for the interrupted
+    // call_1 before its user message — protocol validity. Mounted
+    // before the turn-one mock: the steered request still carries the
+    // original task in history, so the specific matcher must win by
+    // registration order.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"tool_call_id\":\"call_1\"",
+        ))
+        .and(wiremock::matchers::body_string_contains(
+            "superseded by steer",
+        ))
+        .and(wiremock::matchers::body_string_contains("new direction"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "steered"}]}),
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"turn one\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "turn one".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    // Wait for the batch (call_1 now pending), then steer mid-run.
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::ActionBatch(_)) {
+            break;
+        }
+    }
+    session.steer("new direction".into()).await.unwrap();
+    let mut saw_done = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done);
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn cancel_emits_status_done() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session.cancel().await.unwrap();
+    let mut saw = false;
+    for _ in 0..6 {
+        if matches!(
+            next_event(&mut rx).await,
+            Event::Status(oxdive_core::provider::SessionStatus::Done)
+        ) {
+            saw = true;
+            break;
+        }
+    }
+    assert!(saw, "cancel must emit Status(Done)");
+}
+
+/// JsonPrompt mode: unparseable action JSON → one corrective user
+/// message → retry → success (spec AC4).
+#[tokio::test]
+async fn jsonprompt_corrective_retry_once() {
+    let server = MockServer::start().await;
+    // No probe mock → probe 404s → JsonPrompt mode. The corrective
+    // mock mounts first — the retry's history still contains the task.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "not valid action JSON",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant",
+                "content": "[{\"action\":\"done\",\"summary\":\"fixed\"}]"}}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"do it\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant",
+                "content": "[1,2,3]"}}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "do it".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw_done = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done, "corrective retry must recover the turn");
+    server.verify().await;
+}

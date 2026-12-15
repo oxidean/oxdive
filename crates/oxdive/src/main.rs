@@ -122,6 +122,11 @@ async fn run_session(cfg: SessionCfg, task: String) -> oxdive_core::Result<()> {
                 )));
             }
         };
+        let vision = cfg
+            .extra
+            .get("vision")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let session = provider.start(cfg).await?;
         let mut lo = session::SessionLoop::new(
             computer,
@@ -129,6 +134,7 @@ async fn run_session(cfg: SessionCfg, task: String) -> oxdive_core::Result<()> {
             session,
             events,
             session::ConsoleSink,
+            vision,
         )?;
         let status = lo.run(&task).await?;
         eprintln!("[done] {status:?}");

@@ -11,9 +11,10 @@ mod wire;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use oxdive_core::action::Action;
 use oxdive_core::computer::{AxTree, Frame, FrameFormat, Observation};
 use oxdive_core::provider::{Event, Provider, Session, SessionCfg, SessionStatus};
@@ -102,7 +103,7 @@ impl CompatCfg {
 impl Provider for CompatProvider {
     async fn start(&self, cfg: SessionCfg) -> Result<Box<dyn Session>> {
         let cfg = CompatCfg::from(cfg)?;
-        let mut b = reqwest::Client::builder();
+        let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(15));
         if let Some(k) = &cfg.api_key {
             let mut h = reqwest::header::HeaderMap::new();
             h.insert(
@@ -122,49 +123,54 @@ impl Provider for CompatProvider {
 }
 
 /// Mode probe — one minimal tool-bearing request, classified per
-/// `compat-tool-surface.md`. Never fails: worst case is JsonPrompt.
+/// `compat-tool-surface.md`. `tool_choice: "required"` keeps prose
+/// answers from producing false-negative JsonPrompt classifications;
+/// malformed batched args get one retry before settling on
+/// PerActionTools. Never fails: worst case is JsonPrompt.
 async fn probe(http: &reqwest::Client, cfg: &CompatCfg) -> Mode {
-    let req = ChatRequest {
-        model: cfg.model.clone(),
-        messages: vec![
-            ChatMessage::system(
-                "You are a tool-use probe. Reply ONLY by calling the `computer` tool.",
-            ),
-            ChatMessage::user(
-                "Call the `computer` tool with actions [{\"action\":\"wait\",\"ms\":1}].",
-            ),
-        ],
-        tools: Some(vec![tools::computer_tool()]),
-        tool_choice: None,
-        stream: Some(false),
-        temperature: Some(0.0),
-        max_tokens: Some(128),
-    };
-    let Ok(resp) = post(http, cfg, &req).await else {
-        return Mode::JsonPrompt; // endpoint-level failure → degraded mode
-    };
-    match resp.status() {
-        s if s.is_success() => {}
-        s if s.as_u16() == 400 || s.as_u16() == 404 || s.as_u16() == 501 => {
+    for attempt in 0..2 {
+        let req = ChatRequest {
+            model: cfg.model.clone(),
+            messages: vec![
+                ChatMessage::system(
+                    "You are a tool-use probe. Reply ONLY by calling the `computer` tool.",
+                ),
+                ChatMessage::user(
+                    "Call the `computer` tool with actions [{\"action\":\"wait\",\"ms\":1}].",
+                ),
+            ],
+            tools: Some(vec![tools::computer_tool()]),
+            tool_choice: Some(serde_json::json!("required")),
+            stream: Some(false),
+            temperature: Some(0.0),
+            max_tokens: Some(128),
+        };
+        let Ok(resp) = post(http, cfg, &req).await else {
+            return Mode::JsonPrompt; // endpoint-level failure → degraded mode
+        };
+        if !resp.status().is_success() {
+            // 400/404/501 = no tool support; anything else equally means
+            // the probe couldn't establish tool behavior.
             return Mode::JsonPrompt;
         }
-        _ => return Mode::JsonPrompt,
-    }
-    let Ok(body) = resp.json::<ChatResponse>().await else {
-        return Mode::JsonPrompt;
-    };
-    let Some(msg) = body.choices.into_iter().next().map(|c| c.message) else {
-        return Mode::JsonPrompt;
-    };
-    match &msg.tool_calls {
-        Some(calls) if !calls.is_empty() => {
-            match tools::parse_tool_calls(Mode::BatchedTools, calls) {
-                Ok(_) => Mode::BatchedTools,
-                Err(_) => Mode::PerActionTools,
+        let Ok(body) = resp.json::<ChatResponse>().await else {
+            return Mode::JsonPrompt;
+        };
+        let Some(msg) = body.choices.into_iter().next().map(|c| c.message) else {
+            return Mode::JsonPrompt;
+        };
+        match &msg.tool_calls {
+            Some(calls) if !calls.is_empty() => {
+                match tools::parse_tool_calls(Mode::BatchedTools, calls) {
+                    Ok(_) => return Mode::BatchedTools,
+                    Err(_) if attempt == 0 => continue, // malformed once → retry
+                    Err(_) => return Mode::PerActionTools,
+                }
             }
+            _ => return Mode::JsonPrompt,
         }
-        _ => Mode::JsonPrompt,
     }
+    Mode::PerActionTools // unreachable — loop returns, but keep it total
 }
 
 async fn post(
@@ -173,8 +179,19 @@ async fn post(
     req: &ChatRequest,
 ) -> reqwest::Result<reqwest::Response> {
     let mut r = http.post(cfg.chat_url()).json(req);
-    for (k, v) in &cfg.headers {
-        r = r.header(k.as_str(), v.as_str());
+    if !cfg.headers.is_empty() {
+        // HeaderMap::insert replaces per key — user headers override
+        // defaults (e.g. Authorization) rather than duplicating them.
+        let mut h = reqwest::header::HeaderMap::new();
+        for (k, v) in &cfg.headers {
+            if let (Ok(n), Ok(val)) = (
+                k.parse::<reqwest::header::HeaderName>(),
+                v.parse::<reqwest::header::HeaderValue>(),
+            ) {
+                h.insert(n, val);
+            }
+        }
+        r = r.headers(h);
     }
     r.send().await
 }
@@ -207,6 +224,9 @@ impl CompatSession {
             system.push_str("\n\n");
             system.push_str(JSON_MODE_ADDENDUM);
         }
+        // Announce the probed mode + initial status per spec §CompatSession.
+        let _ = tx.try_send(Event::Chunk(format!("mode: {mode:?}")));
+        let _ = tx.try_send(Event::Status(SessionStatus::Listening));
         Self {
             shared: Arc::new(Mutex::new(Shared {
                 messages: vec![ChatMessage::system(system)],
@@ -236,34 +256,29 @@ impl CompatSession {
         }
     }
 
-    /// Append the round's results + user turn to history, then spawn
-    /// the completion round-trip.
-    async fn queue_turn(&self, prompt: oxdive_core::provider::Prompt) {
+    /// Append the round's results + user turn to history.
+    /// Returns whether a completion round should be spawned.
+    async fn queue_turn(&self, prompt: oxdive_core::provider::Prompt) -> QueueOutcome {
         let mut sh = self.shared.lock().await;
         if sh.cancelled {
-            return;
+            return QueueOutcome::Skip;
         }
-        // results → role:"tool" replies; unclaimed ids closed out so the
-        // protocol stays valid when a batch was cut short.
+        // results → role:"tool" replies keyed by call_id when the result
+        // names a pending call; FIFO positional otherwise.
         if let Some(results) = prompt.results {
             for r in results {
-                let id = sh
-                    .pending_calls
-                    .pop_front()
-                    .unwrap_or_else(|| r.call_id.clone());
+                let id = match_pending(&mut sh.pending_calls, &r.call_id);
                 let content = match &r.error {
                     Some(e) => format!("error: {e}"),
                     None => r.summary.clone(),
                 };
                 sh.messages.push(ChatMessage::tool_result(id, content));
             }
-            while let Some(id) = sh.pending_calls.pop_front() {
-                sh.messages.push(ChatMessage::tool_result(
-                    id,
-                    "not executed: superseded".to_string(),
-                ));
-            }
         }
+        // Every issued tool_call must be answered before the next user
+        // message — a batch cut short (steer, results:None) leaves
+        // dangling calls that providers reject with a 400.
+        drain_pending(&mut sh, "not executed: superseded");
         sh.messages.push(user_message(
             &prompt.text,
             prompt.observation.as_ref(),
@@ -271,11 +286,11 @@ impl CompatSession {
         ));
         let size = history::compact(&mut sh.messages, &self.cfg.history);
         if size > self.cfg.history.max_context_chars {
-            let tx = self.tx.clone();
-            tokio::spawn(async move {
-                Self::emit(&tx, Event::Error("context budget exceeded".into())).await;
-            });
+            // Terminal per the loop's Event::Error semantics — the
+            // over-budget request is never sent.
+            return QueueOutcome::OverBudget;
         }
+        QueueOutcome::Send
     }
 
     /// Abort any in-flight round and spawn a fresh completion with the
@@ -298,17 +313,65 @@ impl CompatSession {
         let mode = self.mode;
         let streaming = self.streaming.clone();
         let handle = tokio::spawn(async move {
-            round_trip(shared, http, cfg, mode, streaming, tx).await;
+            // A panic inside the round must surface — a dead task
+            // hanging silently looks exactly like a stalled session.
+            let res = std::panic::AssertUnwindSafe(round_trip(
+                shared,
+                http,
+                cfg,
+                mode,
+                streaming,
+                tx.clone(),
+            ))
+            .catch_unwind()
+            .await;
+            if res.is_err() {
+                CompatSession::emit(&tx, Event::Error("internal: round panicked".into())).await;
+            }
         });
         *self.in_flight.lock().await = Some(handle);
+    }
+}
+
+/// Whether `queue_turn` produced a sendable turn.
+enum QueueOutcome {
+    Send,
+    /// Cancelled — nothing to do.
+    Skip,
+    /// History still exceeds `max_context_chars` after compaction.
+    OverBudget,
+}
+
+/// Pair a result with its pending tool_call: `call_id` wins when it
+/// names a pending call, else FIFO positional, else the id itself.
+fn match_pending(pending: &mut VecDeque<String>, call_id: &str) -> String {
+    if !call_id.is_empty()
+        && let Some(i) = pending.iter().position(|p| p == call_id)
+    {
+        return pending.remove(i).unwrap();
+    }
+    pending.pop_front().unwrap_or_else(|| call_id.to_string())
+}
+
+/// Close every unanswered tool_call with a synthetic result so the
+/// next user message leaves a protocol-valid history.
+fn drain_pending(sh: &mut Shared, reason: &str) {
+    while let Some(id) = sh.pending_calls.pop_front() {
+        sh.messages
+            .push(ChatMessage::tool_result(id, reason.to_string()));
     }
 }
 
 #[async_trait]
 impl Session for CompatSession {
     async fn prompt(&self, prompt: oxdive_core::provider::Prompt) -> Result<()> {
-        self.queue_turn(prompt).await;
-        self.spawn_round().await;
+        match self.queue_turn(prompt).await {
+            QueueOutcome::Send => self.spawn_round().await,
+            QueueOutcome::OverBudget => {
+                Self::emit(&self.tx, Event::Error("context budget exceeded".into())).await;
+            }
+            QueueOutcome::Skip => {}
+        }
         Ok(())
     }
 
@@ -318,6 +381,9 @@ impl Session for CompatSession {
             if sh.cancelled {
                 return Err(Error::Provider("session cancelled".to_string()));
             }
+            // Close dangling tool_calls first — a user message over
+            // unanswered calls is protocol-invalid.
+            drain_pending(&mut sh, "not executed: superseded by steer");
             sh.messages.push(ChatMessage::user(text));
         }
         // Real mid-run steering: restart the round with the new message.
@@ -333,11 +399,12 @@ impl Session for CompatSession {
         if let Some(h) = self.in_flight.lock().await.take() {
             h.abort();
         }
+        let _ = self.tx.try_send(Event::Status(SessionStatus::Done));
         Ok(())
     }
 
     fn take_events(&mut self) -> Option<mpsc::Receiver<Event>> {
-        self.rx.lock().unwrap().take()
+        self.rx.lock().unwrap_or_else(|p| p.into_inner()).take()
     }
 }
 
@@ -386,8 +453,18 @@ fn frame_data_url(f: &Frame) -> String {
     }
 }
 
+/// What `handle_assistant` decided for the round.
+enum AssistOutcome {
+    /// Turn settled (events already emitted).
+    Done,
+    /// JsonPrompt parse failed — a corrective user message was appended
+    /// to history; the round must re-post once.
+    Correct,
+}
+
 /// One completion round-trip: request → stream/non-stream decode →
-/// events + history update. Runs as a spawned task.
+/// events + history update. Runs as a spawned task. A JsonPrompt-mode
+/// parse failure gets one corrective retry per spec AC4, then errors.
 async fn round_trip(
     shared: Arc<Mutex<Shared>>,
     http: reqwest::Client,
@@ -396,69 +473,84 @@ async fn round_trip(
     streaming: Arc<AtomicBool>,
     tx: mpsc::Sender<Event>,
 ) {
-    let (messages, want_stream) = {
-        let sh = shared.lock().await;
-        (sh.messages.clone(), streaming.load(Ordering::Relaxed))
-    };
-    let req = ChatRequest {
-        model: cfg.model.clone(),
-        messages,
-        tools: match mode {
-            Mode::BatchedTools => Some(vec![tools::computer_tool()]),
-            Mode::PerActionTools => Some(tools::per_action_tools()),
-            Mode::JsonPrompt => None,
-        },
-        tool_choice: None,
-        stream: Some(want_stream),
-        temperature: cfg.temperature,
-        max_tokens: cfg.max_tokens,
-    };
-
-    let mut resp = match post(&http, &cfg, &req).await {
-        Ok(r) => r,
-        Err(e) => {
-            CompatSession::emit(&tx, Event::Error(format!("request failed: {e}"))).await;
-            return;
-        }
-    };
-
-    // One-shot non-streaming fallback when SSE is rejected.
-    if want_stream && !resp.status().is_success() {
-        streaming.store(false, Ordering::Relaxed);
-        let req2 = ChatRequest {
-            stream: Some(false),
-            ..req
+    let mut corrections = 0;
+    loop {
+        let (messages, want_stream) = {
+            let sh = shared.lock().await;
+            (sh.messages.clone(), streaming.load(Ordering::Relaxed))
         };
-        resp = match post(&http, &cfg, &req2).await {
+        let req = ChatRequest {
+            model: cfg.model.clone(),
+            messages,
+            tools: match mode {
+                Mode::BatchedTools => Some(vec![tools::computer_tool()]),
+                Mode::PerActionTools => Some(tools::per_action_tools()),
+                Mode::JsonPrompt => None,
+            },
+            tool_choice: None,
+            stream: Some(want_stream),
+            temperature: cfg.temperature,
+            max_tokens: cfg.max_tokens,
+        };
+
+        let mut resp = match post(&http, &cfg, &req).await {
             Ok(r) => r,
             Err(e) => {
-                CompatSession::emit(&tx, Event::Error(format!("retry failed: {e}"))).await;
+                CompatSession::emit(&tx, Event::Error(format!("request failed: {e}"))).await;
                 return;
             }
         };
+
+        // One-shot non-streaming fallback when SSE is rejected.
+        if want_stream && !resp.status().is_success() {
+            streaming.store(false, Ordering::Relaxed);
+            let req2 = ChatRequest {
+                stream: Some(false),
+                ..req
+            };
+            resp = match post(&http, &cfg, &req2).await {
+                Ok(r) => r,
+                Err(e) => {
+                    CompatSession::emit(&tx, Event::Error(format!("retry failed: {e}"))).await;
+                    return;
+                }
+            };
+        }
         if !resp.status().is_success() {
             let code = resp.status();
             let body = resp.text().await.unwrap_or_default();
             CompatSession::emit(&tx, Event::Error(format!("HTTP {code}: {body}"))).await;
             return;
         }
-        finish_non_streaming(resp, shared, mode, tx).await;
-        return;
-    }
 
-    // Decide stream vs not by the RESPONSE content-type, not the
-    // request flag — a server that ignores `stream:true` returns JSON
-    // and must be decoded as a normal response.
-    let is_sse = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.starts_with("text/event-stream"))
-        .unwrap_or(false);
-    if want_stream && is_sse {
-        finish_streaming(resp, shared, mode, tx).await;
-    } else {
-        finish_non_streaming(resp, shared, mode, tx).await;
+        // Decide stream vs not by the RESPONSE content-type, not the
+        // request flag — a server that ignores `stream:true` returns
+        // JSON and must be decoded as a normal response.
+        let is_sse = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.starts_with("text/event-stream"))
+            .unwrap_or(false);
+        let outcome = if want_stream && is_sse {
+            finish_streaming(resp, shared.clone(), mode, tx.clone()).await
+        } else {
+            finish_non_streaming(resp, shared.clone(), mode, tx.clone()).await
+        };
+        match outcome {
+            AssistOutcome::Done => return,
+            AssistOutcome::Correct => {
+                corrections += 1;
+                if corrections > 1 {
+                    CompatSession::emit(
+                        &tx,
+                        Event::Error("model emitted unparseable actions twice".into()),
+                    )
+                    .await;
+                    return;
+                }
+            }
+        }
     }
 }
 
@@ -467,17 +559,19 @@ async fn finish_non_streaming(
     shared: Arc<Mutex<Shared>>,
     mode: Mode,
     tx: mpsc::Sender<Event>,
-) {
+) -> AssistOutcome {
     let parsed: std::result::Result<ChatResponse, _> = resp.json().await;
     match parsed {
         Ok(r) => match r.choices.into_iter().next() {
-            Some(c) => handle_assistant(c.message, shared, mode, tx).await,
+            Some(c) => handle_assistant(c.message, shared, mode, tx, false).await,
             None => {
                 CompatSession::emit(&tx, Event::Error("empty choices".into())).await;
+                AssistOutcome::Done
             }
         },
         Err(e) => {
             CompatSession::emit(&tx, Event::Error(format!("bad response JSON: {e}"))).await;
+            AssistOutcome::Done
         }
     }
 }
@@ -487,16 +581,18 @@ async fn finish_streaming(
     shared: Arc<Mutex<Shared>>,
     mode: Mode,
     tx: mpsc::Sender<Event>,
-) {
+) -> AssistOutcome {
     let mut dec = SseDecoder::new();
     let mut asm = DeltaAssembler::default();
     let mut stream = resp.bytes_stream();
     let mut saw_done = false;
+    let mut produced = false;
     while let Some(item) = stream.next().await {
         let Ok(bytes) = item else { break };
         for ev in dec.feed(&bytes) {
             match ev {
                 SseEvent::Chunk(chunk) => {
+                    produced = true;
                     // surface content deltas as Chunks
                     for choice in &chunk.choices {
                         if let Some(c) = &choice.delta.content {
@@ -509,7 +605,11 @@ async fn finish_streaming(
             }
         }
     }
-    let _ = saw_done;
+    if !saw_done && !produced {
+        // Stream truncated or empty — silent would hang the caller.
+        CompatSession::emit(&tx, Event::Error("stream ended without data".into())).await;
+        return AssistOutcome::Done;
+    }
     let msg = AssistantMessage {
         content: if asm.content().is_empty() {
             None
@@ -521,16 +621,19 @@ async fn finish_streaming(
             if calls.is_empty() { None } else { Some(calls) }
         },
     };
-    handle_assistant(msg, shared, mode, tx).await;
+    handle_assistant(msg, shared, mode, tx, true).await
 }
 
 /// Assistant message → history + events. Shared by stream/non-stream.
+/// `streamed` = content deltas were already emitted per-chunk (don't
+/// re-emit the assembled text).
 async fn handle_assistant(
     msg: AssistantMessage,
     shared: Arc<Mutex<Shared>>,
     mode: Mode,
     tx: mpsc::Sender<Event>,
-) {
+    streamed: bool,
+) -> AssistOutcome {
     {
         let mut sh = shared.lock().await;
         sh.messages.push(ChatMessage::assistant(msg.clone()));
@@ -579,20 +682,29 @@ async fn handle_assistant(
                         }
                     }
                     Some(Err(e)) => {
-                        CompatSession::emit(&tx, Event::Error(format!("{e}"))).await;
+                        // One corrective retry before erroring (spec AC4).
+                        let mut sh = shared.lock().await;
+                        sh.messages.push(ChatMessage::user(format!(
+                            "That was not valid action JSON: {e}. Reply with \
+                             EXACTLY one JSON array — no prose, no fences."
+                        )));
+                        return AssistOutcome::Correct;
                     }
                     None => {
                         // plain text — surface as chunk + status listening
-                        CompatSession::emit(&tx, Event::Chunk(content)).await;
+                        if !streamed {
+                            CompatSession::emit(&tx, Event::Chunk(content)).await;
+                        }
                         CompatSession::emit(&tx, Event::Status(SessionStatus::Listening)).await;
                     }
                 }
             } else if let Some(c) = &msg.content {
-                if !c.is_empty() {
+                if !c.is_empty() && !streamed {
                     CompatSession::emit(&tx, Event::Chunk(c.clone())).await;
                 }
                 CompatSession::emit(&tx, Event::Status(SessionStatus::Listening)).await;
             }
         }
     }
+    AssistOutcome::Done
 }
