@@ -83,7 +83,7 @@ poll_task: AbortHandle-ish, create_fut latch}`.
   fallback — official env name is strictly better.)
 - Jitter: ±25% uniform on the configured interval.
 
-## Acceptance criteria
+## Acceptance criteria — all verified 2026-12-15 (gates green; wiremock coverage per AC8; AC10 env-gated live test present)
 
 1. `oxdive run --provider devin-cloud --org O <task>` with
    `DEVIN_API_KEY` set creates a session and streams synthesized

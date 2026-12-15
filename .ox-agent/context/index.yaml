@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T21:03:22Z"
+generated_at: "2026-12-15T21:18:57Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -70,8 +70,8 @@ files:
       bytes: 2221
       kind: decision
     - path: context/decisions/devin-cloud-delegated-sessions.md
-      sha256: 6f797db90fa67e5eae724ad9e49b818d1a110f3bbebdcece851ad2006bf061fd
-      bytes: 2724
+      sha256: 68f34a554fa4c6c359ce83d72284bae4097a92ffe4de106632cf0552db8e7530
+      bytes: 2869
       kind: decision
     - path: context/decisions/executor-dispatch.md
       sha256: 5909aec5bb26c298f482c7920a22ecac005a5019f7c9e73bb0bc5b4331d41f6f
@@ -214,6 +214,15 @@ files:
         - crates/oxdive/src/computer/**
         - crates/oxdive/Cargo.toml
         - .github/workflows/ci.yml
+    - path: context/specs/devin-cloud-delegated-sessions.md
+      sha256: 6270edde6a7824e6ee60cc85a0a0628ad990916c17a50a957e7dd5a3eb38cd29
+      bytes: 5826
+      kind: spec
+      covers:
+        - crates/oxdive/src/provider/devin_cloud.rs
+        - crates/oxdive/src/provider/mod.rs
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/src/provider/devin_cloud.rs (impl + inline wiremock tests)
     - path: context/specs/floating-bar-ui-summon-prompt-field-session-view.md
       sha256: d3aa3cce30cca7d0fb6a7d5ff3f85150f75e7db8cfc8a6e8d2756b24a0858418
       bytes: 4960

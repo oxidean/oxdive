@@ -103,7 +103,7 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 | WI-6 | compat provider + tool loop → **first working agent** | WI-2,WI-5 | Ollama/Ninfer/OpenAI via `reqwest`; capability probe | ✅ shipped |
 | WI-7 | Guide mode (annotate-only, no actuation) — **shipped** (WI-0007) | WI-3,WI-6 | cheap after 6 |
 | WI-8 | ACP provider + MCP computer-tools server — **shipped** (WI-0008) | WI-5 | `agent-client-protocol` (process+stdio) + `rmcp`; devin acp, hermes acp, codex… via registry config |
-| WI-9 | Devin Cloud delegated sessions | WI-4 | REST poll → status surfacing |
+| WI-9 | Devin Cloud delegated sessions — **shipped** (WI-0009) | WI-4 | REST poll → status surfacing |
 | WI-10 | Session memory + custom instructions + steering polish | WI-6 | steer-mid-run queue, Esc×2 |
 | WI-11 | Second OS substrate (Windows) | WI-2 | `xcap` DXGI/WGC + `enigo` SendInput + `uiautomation`; testable via host |
 | WI-12 | Voice pipeline | WI-6 | `cpal` + provider STT/audio vs local whisper; barge-in |
