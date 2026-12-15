@@ -33,6 +33,9 @@ rdev = "0.5"
 image = "0.25"
 cpal = "0.18"
 portable-pty = "0.9"
+async-channel = "2"
+x11rb = { version = "0.13", features = ["xfixes", "shape"] }
+raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 atspi = { version = "0.30", features = ["connection", "proxies", "zbus"] }

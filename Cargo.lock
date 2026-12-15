@@ -4826,6 +4826,7 @@ dependencies = [
  "agent-client-protocol-rmcp",
  "anyhow",
  "ashpd 0.13.13",
+ "async-channel",
  "async-trait",
  "atspi 0.30.0",
  "base64 0.22.1",
@@ -4838,6 +4839,7 @@ dependencies = [
  "image",
  "oxdive-core",
  "portable-pty",
+ "raw-window-handle",
  "rdev",
  "reqwest",
  "rmcp",
@@ -4851,6 +4853,7 @@ dependencies = [
  "uiautomation",
  "wiremock",
  "wl-cast",
+ "x11rb 0.13.2",
  "xa11y",
  "xcap",
 ]

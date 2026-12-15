@@ -22,7 +22,7 @@ impl XcapCapture {
     }
 }
 
-fn displays() -> Result<Vec<(u32, xcap::Monitor)>> {
+pub(crate) fn displays() -> Result<Vec<(u32, xcap::Monitor)>> {
     let monitors =
         xcap::Monitor::all().map_err(|e| Error::Substrate(format!("xcap monitors: {e}")))?;
     Ok(monitors

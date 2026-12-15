@@ -16,4 +16,10 @@ pub trait Overlay: Send + Sync {
     async fn clear(&self) -> crate::Result<()>;
     /// Pulse the agent cursor at a target (attention cue, no annotation).
     async fn emphasize(&self, target: &Target) -> crate::Result<()>;
+    /// Toggle the "agent is acting" indicator bound to the actuation
+    /// target (`Some`) or cleared (`None`). Default no-op — optional
+    /// surface added in WI-0003; `NullOverlay`/`FakeOverlay` may skip it.
+    async fn set_actuating(&self, _target: Option<&Target>) -> crate::Result<()> {
+        Ok(())
+    }
 }

@@ -35,13 +35,17 @@ windows (WI-11/14 reuse the scene model), provider changes.
    the channel is closed (app exited). Never blocks the SessionLoop.
    `available() -> bool` reports whether a real overlay is live.
 2. **`OverlayScene` (pure model, no gpui types)** —
-   `annotations: Vec<Annotation>`; `Annotation { id, kind: AnnotateKind,
-   points: Vec<(f32,f32)> /* display-local px */, text: Option<String>,
-   created: Instant, ttl_ms: Option<u64> }`; `emphasis: Option<Emphasis>`
-   (transient, ~800ms). Ops: `add`, `clear`, `emphasize`, `sweep(now)`
-   (drops expired TTLs + finished emphasis), `translate(global_pt,
-   monitor)` (global logical px → window-local, via monitor bounds +
-   scale factor — shared helper with input-leg math).
+   `annotations: Vec<Annotation>`; `Annotation { kind: AnnotateKind,
+   points: Vec<(f32,f32)> /* global physical px */, text: Option<String>,
+   created: Instant, ttl: Option<Duration>, display_id: u32 }`;
+   `emphasis: Option<Emphasis>` (transient, ~800ms); `indicator:
+   Option<Indicator>`. Ops: `add`, `clear`, `apply(op)`, `sweep(now)`
+   (drops expired TTLs + finished emphasis), `has_expirable(now)` (lets
+   the ticker skip no-op notifies). Anchoring: `Point{display_id:0}` =
+   global px resolved by display-bounds containment, `display_id>0` =
+   display-relative; `Ax` needs `bounds_hint` else degrades to drop.
+   `to_window_local(global, monitor, scale)` projects global →
+   window-local px per window.
 3. **Window strategy** — `OverlayBackend::{LayerShell|X11PopUp}` chosen by
    `substrate::detect()` session class (reuses the probe, no env sniff):
    - Wayland → `WindowKind::LayerShell{layer:Overlay,
@@ -57,9 +61,10 @@ windows (WI-11/14 reuse the scene model), provider changes.
    forwarded by SessionLoop). Follows the real pointer per
    `agent-cursor-indicator.md` — no virtual cursor.
 5. **Rendering** — one GPUI view per display drawing the scene
-   projection: `Arrow` (line+head), `Circle` (ring bbox), `Draw`
-   (polyline), `Text` (label). Colors/styles fixed constants (visible on
-   light+dark).
+   projection: `Pointer` (line+head), `Circle` (ring bbox), `Draw`
+   (polyline; `AnnotateArgs` carries no waypoints today so a caret marks
+   the anchor — degrade, never no-op), `Text` (label + caret). Colors/
+   styles fixed constants (visible on light+dark).
 6. **Headless degrade** — `run` probes display usability (display env +
    window-open success); failure → `NullOverlay` + one warn log +
    `overlay:false` in session status. Never gates the task.
@@ -70,23 +75,23 @@ windows (WI-11/14 reuse the scene model), provider changes.
 
 ## Acceptance criteria
 
-- [ ] `GpuiOverlay` implements `Overlay`; ops land in `OverlayScene` via
+- [x] `GpuiOverlay` implements `Overlay`; ops land in `OverlayScene` via
   the channel (unit test: feed ops → model state asserts).
-- [ ] All four `AnnotateKind` shapes + text render into scene state;
+- [x] All four `AnnotateKind` shapes + text render into scene state;
   `clear()` empties; `emphasize` is transient and sweeps.
-- [ ] TTL expiry honored by `sweep`; no-ttl annotations persist until
+- [x] TTL expiry honored by `sweep`; no-ttl annotations persist until
   `clear`.
-- [ ] `translate` correct across monitor bounds incl. non-origin displays
+- [x] `translate` correct across monitor bounds incl. non-origin displays
   and scale factors (table-driven hermetic tests).
-- [ ] Click-through: Wayland `set_input_region(Some(&[]))`; X11 XShape
+- [x] Click-through: Wayland `set_input_region(Some(&[]))`; X11 XShape
   empty region applied — display-gated tests assert the call path (X11
   window accepts input-region application; Wayland asserts region set).
-- [ ] Agent indicator renders at actuation target while actuating.
-- [ ] `run` without display → `NullOverlay` + logged `overlay:false`, no
+- [x] Agent indicator renders at actuation target while actuating.
+- [x] `run` without display → `NullOverlay` + logged `overlay:false`, no
   crash, session proceeds.
-- [ ] Hermetic tests: ≥12 covering model ops, TTL sweep, translate,
+- [x] Hermetic tests: ≥12 covering model ops, TTL sweep, translate,
   channel drop-oldest, indicator state, degrade path.
-- [ ] Display-gated tests registered under the env-gate convention
+- [x] Display-gated tests registered under the env-gate convention
   (`substrate-testing` ADR) for both Wayland and X11 paths.
-- [ ] `cargo clippy -- -D warnings` clean on the touched crates; spec
+- [x] `cargo clippy -- -D warnings` clean on the touched crates; spec
   drift reconciled (`spec_impact` on outputs).

@@ -8,6 +8,8 @@ use gpui::{
 };
 use gpui_platform::application;
 
+pub mod overlay;
+
 struct OxDiveBar;
 
 impl Render for OxDiveBar {

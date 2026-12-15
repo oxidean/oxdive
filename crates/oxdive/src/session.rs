@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use oxdive_core::action::{Action, ActionBatch, SCHEMA_VERSION};
+use oxdive_core::action::{Action, ActionBatch, SCHEMA_VERSION, Target};
 use oxdive_core::computer::{Computer, ObserveHint};
 use oxdive_core::executor::{ExecRecord, Executor};
 use oxdive_core::overlay::Overlay;
@@ -19,6 +19,27 @@ use oxdive_core::{Error, Result};
 use tokio::sync::mpsc;
 
 use crate::computer::InputEvent;
+
+/// First actuation-carrying target of a batch — feeds the overlay's
+/// agent-indicator (`set_actuating`) so users see where the agent's
+/// real pointer is working. Drag uses its destination.
+fn first_target(batch: &ActionBatch) -> Option<Target> {
+    use Action::*;
+    for a in &batch.actions {
+        let t = match a {
+            LeftClick(p) | RightClick(p) | DoubleClick(p) | MiddleClick(p) | Move(p)
+            | PointerEmphasis(p) => Some(&p.target),
+            Drag(d) => Some(&d.to),
+            Scroll(s) => s.target.as_ref(),
+            Annotate(args) => Some(&args.target),
+            _ => None,
+        };
+        if let Some(t) = t {
+            return Some(t.clone());
+        }
+    }
+    None
+}
 
 /// Quiet-time after the last real user input before a paused session
 /// resumes (takeover-detection ADR).
@@ -263,7 +284,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         let mut done: Option<String> = None;
         // Iterative resubmission per gate-ownership ADR.
         loop {
+            let _ = self
+                .executor
+                .overlay()
+                .set_actuating(first_target(&current).as_ref())
+                .await;
             let records = self.executor.run_batch(&current).await;
+            let _ = self.executor.overlay().set_actuating(None).await;
             let app = "desktop";
             let out = GateRunner::process(records, &self.gate, app);
             self.accumulate(&out.executed, &mut acc, &mut done).await;
@@ -276,7 +303,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             // Gate-allowed held actions run now — `run_approved` skips
             // the consequential re-split that `run_batch` applies.
             if !out.approved_tail.actions.is_empty() {
+                let _ = self
+                    .executor
+                    .overlay()
+                    .set_actuating(first_target(&out.approved_tail).as_ref())
+                    .await;
                 let recs = self.executor.run_approved(&out.approved_tail).await;
+                let _ = self.executor.overlay().set_actuating(None).await;
                 self.accumulate(&recs, &mut acc, &mut done).await;
             }
             if let Some(req) = out.review.first() {
@@ -290,7 +323,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         schema_version: SCHEMA_VERSION,
                         actions: vec![req.action.clone()],
                     };
+                    let _ = self
+                        .executor
+                        .overlay()
+                        .set_actuating(first_target(&one).as_ref())
+                        .await;
                     let recs = self.executor.run_approved(&one).await;
+                    let _ = self.executor.overlay().set_actuating(None).await;
                     self.accumulate(&recs, &mut acc, &mut done).await;
                     if !out.pending_tail.is_empty() {
                         current = ActionBatch {

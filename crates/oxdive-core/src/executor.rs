@@ -65,6 +65,12 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
         Self { computer, overlay }
     }
 
+    /// Access the overlay for session-level cues (`set_actuating`) that
+    /// aren't batch-routed actions.
+    pub fn overlay(&self) -> &O {
+        &self.overlay
+    }
+
     /// Borrow the substrate — the session loop needs `observe()` between
     /// batches (`session-loop-ownership` ADR).
     pub fn computer(&self) -> &C {

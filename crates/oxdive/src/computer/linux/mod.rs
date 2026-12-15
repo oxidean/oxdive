@@ -2,12 +2,33 @@
 //! (`linux-backend-org` ADR).
 
 mod atspi;
-mod detect;
+pub mod detect;
 mod portal;
 mod wayland_wlr;
 mod x11;
 
 use detect::{SessionKind, SessionProbe};
+
+/// Displays as the overlay/UI needs them (`DisplayInfo` per monitor) —
+/// same enumeration as `XcapCapture::displays`.
+pub fn displays() -> Result<Vec<oxdive_core::computer::DisplayInfo>> {
+    Ok(x11::displays()?
+        .into_iter()
+        .filter_map(|(i, m)| {
+            Some(oxdive_core::computer::DisplayInfo {
+                id: i,
+                bounds: oxdive_core::action::Rect {
+                    x: m.x().ok()?,
+                    y: m.y().ok()?,
+                    w: m.width().ok()?,
+                    h: m.height().ok()?,
+                },
+                scale: m.scale_factor().unwrap_or(1.0),
+                primary: m.is_primary().unwrap_or(false),
+            })
+        })
+        .collect())
+}
 
 use async_trait::async_trait;
 use oxdive_core::action::ActionBatch;
