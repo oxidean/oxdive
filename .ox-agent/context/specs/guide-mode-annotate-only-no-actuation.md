@@ -74,20 +74,20 @@ session property selected at launch.
 
 ## Acceptance criteria
 
-- [ ] `SessionMode` enum exists in `oxdive-core`, serde-tagged, `Do` default.
-- [ ] `Action::is_actuation()` + `Action::target()` exist and are unit-tested
+- [x] `SessionMode` enum exists in `oxdive-core`, serde-tagged, `Do` default.
+- [x] `Action::is_actuation()` + `Action::target()` exist and are unit-tested
       for every variant incl. `PointerEmphasis == false`.
-- [ ] Guide `on_batch`: `FakeComputer` receives **zero** `act` calls across
+- [x] Guide `on_batch`: `FakeComputer` receives **zero** `act` calls across
       mixed batches (test).
-- [ ] Guide `on_batch`: targeted actuation emits `PointerEmphasis` to the
+- [x] Guide `on_batch`: targeted actuation emits `PointerEmphasis` to the
       overlay leg + `ok:false` outcome; untargeted actuation emits only the
       `ok:false` outcome (tests).
-- [ ] Non-actuation actions execute unmodified in Guide (test).
-- [ ] Do mode behavior is byte-for-byte unchanged (existing tests green).
-- [ ] Provider request in Guide contains the guide preamble (compat unit
+- [x] Non-actuation actions execute unmodified in Guide (test).
+- [x] Do mode behavior is byte-for-byte unchanged (existing tests green).
+- [x] Provider request in Guide contains the guide preamble (compat unit
       test on history construction).
-- [ ] `oxdive run --guide` parses; `--help` documents it.
-- [ ] `caps.input == false` + `--guide` launches; same caps + Do refuses
+- [x] `oxdive run --guide` parses; `--help` documents it.
+- [x] `caps.input == false` + `--guide` launches; same caps + Do refuses
       (existing refusal path unchanged).
-- [ ] Status line surfaces the active mode.
-- [ ] `cargo test --workspace` green; clippy `-D warnings`; fmt; deny; doc.
+- [x] Status line surfaces the active mode.
+- [x] `cargo test --workspace` green; clippy `-D warnings`; fmt; deny; doc.
