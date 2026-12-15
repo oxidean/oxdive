@@ -49,16 +49,20 @@ struct GuidePlan {
     /// `dispatch` position → original provider-batch position (the
     /// numbering the provider sees in result lines).
     orig_index: Vec<usize>,
-    /// `dispatch` position → this slot is an actuation action rewritten
-    /// to `PointerEmphasis`; its result row reports not-executed.
-    rewritten: Vec<bool>,
+    /// `(original position, target)` — actuation actions shown on screen
+    /// via direct overlay emphasis instead of executed.
+    shown: Vec<(usize, Target)>,
     /// Original positions dropped outright (untargeted actuation).
     suppressed: Vec<usize>,
 }
 
-/// Partition a provider batch for Guide mode: targeted actuation is
-/// rewritten to `PointerEmphasis` at its target (SkyDive's "point at the
-/// control"), untargeted actuation is dropped, everything else passes.
+/// Partition a provider batch for Guide mode: targeted actuation leaves
+/// the batch for direct overlay emphasis + a not-executed row,
+/// untargeted actuation drops to a not-executed row, non-actuation
+/// passes through. Rewrites never enter the executor path, so
+/// resubmission tails can't relabel or re-execute them (WI-7 review
+/// finding H1). A provider-emitted `PointerEmphasis` is forced
+/// non-consequential — a review prompt for an overlay pulse is noise.
 /// Returns `None` when the batch contains no actuation.
 fn guide_partition(batch: &ActionBatch) -> Option<(ActionBatch, GuidePlan)> {
     if !batch.actions.iter().any(Action::is_actuation) {
@@ -67,27 +71,27 @@ fn guide_partition(batch: &ActionBatch) -> Option<(ActionBatch, GuidePlan)> {
     let mut dispatch = Vec::with_capacity(batch.actions.len());
     let mut plan = GuidePlan {
         orig_index: Vec::with_capacity(batch.actions.len()),
-        rewritten: Vec::with_capacity(batch.actions.len()),
+        shown: Vec::new(),
         suppressed: Vec::new(),
     };
     for (i, a) in batch.actions.iter().enumerate() {
         if a.is_actuation() {
             match a.target() {
-                Some(t) => {
-                    dispatch.push(Action::PointerEmphasis(oxdive_core::action::PointerArgs {
-                        target: t.clone(),
-                        consequential: false,
-                    }));
-                    plan.orig_index.push(i);
-                    plan.rewritten.push(true);
-                }
+                Some(t) => plan.shown.push((i, t.clone())),
                 None => plan.suppressed.push(i),
             }
-        } else {
-            dispatch.push(a.clone());
-            plan.orig_index.push(i);
-            plan.rewritten.push(false);
+            continue;
         }
+        plan.orig_index.push(i);
+        dispatch.push(match a {
+            Action::PointerEmphasis(p) => {
+                Action::PointerEmphasis(oxdive_core::action::PointerArgs {
+                    target: p.target.clone(),
+                    consequential: false,
+                })
+            }
+            _ => a.clone(),
+        });
     }
     Some((
         ActionBatch {
@@ -355,7 +359,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             },
             SessionMode::Do => (batch, None),
         };
-        let mut acc = TurnAcc::default();
+        let mut acc = TurnAcc::new();
         let mut done: Option<String> = None;
         // Iterative resubmission per gate-ownership ADR.
         loop {
@@ -375,6 +379,24 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             self.accumulate(&out.executed, &mut acc, &mut done, guide_plan.as_ref())
                 .await;
             if let Some(plan) = guide_plan.take() {
+                // Direct emphasis for targeted actuation — bypasses the
+                // executor, so resubmission tails can't relabel it.
+                for (i, t) in &plan.shown {
+                    acc.ok = false;
+                    acc.parts.push(match self.executor.overlay().emphasize(t).await {
+                        Ok(()) => match t {
+                            Target::Point { .. } => {
+                                format!("#{i}: guide mode — shown on screen, not performed")
+                            }
+                            Target::Ax(_) => format!(
+                                "#{i}: guide mode — not performed (pointed at target when resolvable)"
+                            ),
+                        },
+                        Err(e) => format!(
+                            "#{i}: guide mode — actuation not performed (target emphasis failed: {e})"
+                        ),
+                    });
+                }
                 // Suppressed actions produce only the not-executed row —
                 // nothing was dispatched for them.
                 for i in &plan.suppressed {
@@ -499,7 +521,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         done: &mut Option<String>,
         plan: Option<&GuidePlan>,
     ) {
-        let label = |index: usize| plan.map(|p| p.orig_index[index]).unwrap_or(index);
+        let label = |index: usize| {
+            plan.and_then(|p| p.orig_index.get(index).copied())
+                .unwrap_or(index)
+        };
         for rec in executed {
             match rec {
                 ExecRecord::Executed {
@@ -509,20 +534,6 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     ..
                 } => {
                     let orig = label(*index);
-                    if plan.is_some_and(|p| p.rewritten[*index]) {
-                        // The emphasis ran (or failed) but the model's
-                        // actuation did not — the row must say so.
-                        acc.ok = false;
-                        acc.parts.push(match error {
-                            Some(e) => format!(
-                                "#{orig}: guide mode — actuation not performed (target emphasis failed: {e})"
-                            ),
-                            None => format!(
-                                "#{orig}: guide mode — shown on screen, not performed"
-                            ),
-                        });
-                        continue;
-                    }
                     if !*o {
                         acc.ok = false;
                     }
@@ -577,10 +588,21 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
 }
 
 /// One provider batch's accumulated turn result — parts + ok flag.
+/// `ok` starts true and is falsified per row — a `Default`-derived
+/// `false` would report every clean batch as failed (WI-7 review H3).
 #[derive(Default)]
 struct TurnAcc {
     parts: Vec<String>,
     ok: bool,
+}
+
+impl TurnAcc {
+    fn new() -> Self {
+        Self {
+            parts: Vec::new(),
+            ok: true,
+        }
+    }
 }
 
 impl TurnAcc {
@@ -1127,8 +1149,9 @@ mod tests {
             "guide mode must not actuate: {:?}",
             fake.journal()
         );
-        // Overlay saw the rewritten emphasis + the model's annotate.
+        // Overlay saw the direct emphasis + the model's annotate.
         let calls = overlay.calls();
+        assert!(calls.contains(&"emphasize"), "{calls:?}");
         assert!(calls.contains(&"annotate"), "{calls:?}");
         // Results told the provider: click shown-not-performed, key not
         // performed, annotate executed.

@@ -89,10 +89,17 @@ impl CompatCfg {
             api_key,
             headers,
             vision: ex.get("vision").and_then(|v| v.as_bool()).unwrap_or(false),
-            session_mode: ex
-                .get("mode")
-                .and_then(|v| serde_json::from_value::<oxdive_core::SessionMode>(v.clone()).ok())
-                .unwrap_or_default(),
+            session_mode: match ex.get("mode") {
+                // Fail closed — a typo must not silently enable actuation.
+                Some(v) => {
+                    serde_json::from_value::<oxdive_core::SessionMode>(v.clone()).map_err(|_| {
+                        Error::Provider(format!(
+                            "unrecognized mode {v} — expected \"do\" or \"guide\""
+                        ))
+                    })?
+                }
+                None => oxdive_core::SessionMode::Do,
+            },
             temperature: ex.get("temperature").and_then(|v| v.as_f64()),
             max_tokens: ex.get("max_tokens").and_then(|v| v.as_u64()),
             history: HistoryCfg {

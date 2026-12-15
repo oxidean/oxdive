@@ -690,3 +690,17 @@ async fn do_mode_omits_guide_preamble() {
         "do-mode request carried the guide preamble"
     );
 }
+
+#[tokio::test]
+async fn invalid_mode_fails_closed() {
+    let server = MockServer::start().await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("mode".into(), json!("guided-typo"));
+    let res = CompatProvider.start(cfg(&server, extra)).await;
+    assert!(
+        res.is_err(),
+        "unparseable mode must error, not default to Do"
+    );
+    let err = res.err().unwrap();
+    assert!(err.to_string().contains("unrecognized mode"), "{err}");
+}

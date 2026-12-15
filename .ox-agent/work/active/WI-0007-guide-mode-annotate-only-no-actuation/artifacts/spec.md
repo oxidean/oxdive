@@ -39,12 +39,14 @@ session property selected at launch.
    - `a.is_actuation() && a.target().is_none()` → not dispatched anywhere;
      produces the same not-executed `Outcome` row only.
    - non-actuation → unchanged.
-   The filter composes with `resolve_action` ordering: resolution happens
-   first (Ax → Point), then this disposition (a resolved `Point` is a
-   resolvable target).
+   Emphasis is dispatched to the overlay **directly** (never through the
+   executor) — rewrites can't contaminate resubmission tails. `Target::Ax`
+   anchors pass to the overlay as-is (it resolves via `bounds_hint` — the
+   same treatment `PointerEmphasis` gets in Do mode); Ax-targeted rows
+   report "pointed at target when resolvable" rather than claiming shown.
    `Action::target()` helper (`Option<&Target>`) added to `oxdive-core`
    covering the pointer-target variants; `Type`/`Key` return `None`.
-   `Drag`'s `path` waypoints take `path[0]`/`target` as the emphasis anchor.
+   `Drag` anchors its emphasis at `from` (the drag origin).
 5. **Outcome honesty**: every model-emitted actuation action produces
    exactly one `Outcome` in the `TurnResult`, `ok:false`, so the provider
    sees non-execution and can restate in prose. Overlay-side effects of

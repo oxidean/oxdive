@@ -483,11 +483,18 @@ fn run_session_parts(
             .get("vision")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        let mode = cfg
-            .extra
-            .get("mode")
-            .and_then(|v| serde_json::from_value::<oxdive_core::SessionMode>(v.clone()).ok())
-            .unwrap_or_default();
+        // Fail closed: an unparseable mode is an error — silently
+        // defaulting to Do would arm actuation on a typo.
+        let mode = match cfg.extra.get("mode") {
+            Some(v) => {
+                serde_json::from_value::<oxdive_core::SessionMode>(v.clone()).map_err(|_| {
+                    oxdive_core::Error::Provider(format!(
+                        "unrecognized mode {v} — expected \"do\" or \"guide\""
+                    ))
+                })?
+            }
+            None => oxdive_core::SessionMode::Do,
+        };
         let session = provider.start(cfg).await?;
         let mut lo =
             session::SessionLoop::new(computer, overlay, session, events, ui, vision, mode)?;
