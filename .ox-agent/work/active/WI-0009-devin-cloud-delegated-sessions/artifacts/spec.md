@@ -3,7 +3,6 @@ covers:
   - crates/oxdive/src/provider/devin_cloud.rs
   - crates/oxdive/src/provider/mod.rs
   - crates/oxdive/src/main.rs
-  - crates/oxdive/src/ui/bar/shell.rs
   - crates/oxdive/src/provider/tests_devin.rs
 ---
 
@@ -51,7 +50,7 @@ poll_task: AbortHandle-ish, create_fut latch}`.
   `p.observation`/`p.results` ignored (documented).
 - `steer(text)` — `POST {api_base}/v3/organizations/{org}/sessions/{id}/messages`
   `{message: text}`. Pre-create → `Event::Error("no session to steer")`.
-- `cancel()` — best-effort `POST …/sessions/{id}/suspend` when a
+- `cancel()` — best-effort `POST …/sessions/{id}/archive` when a
   session exists (warn-level error tolerance), then always: shutdown
   the poll task, emit `Status(Done)`. Pre-create → local teardown only.
 - `take_events()` — once-only receiver handout (SPI contract).
@@ -76,8 +75,11 @@ poll_task: AbortHandle-ish, create_fut latch}`.
 - `main.rs` provider dispatch — `"devin-cloud"` arm.
 - CLI: `oxdive run --provider devin-cloud --org ORG [--repo R…] <task>`
   (`--org` → `extra["org"]`, repeatable `--repo` → `extra["repos"]`).
-- `ui/bar/shell.rs` `shell_cfg()` — add `OXDIVE_DEVIN_ORG` →
-  `extra["org"]` fallback so bar-launched delegated sessions work.
+- Bar path — needs **zero code**: `DevinCloudCfg::resolve` falls back
+  to the official `DEVIN_ORG_ID` env var, so
+  `OXDIVE_PROVIDER=devin-cloud DEVIN_ORG_ID=… oxdive` works as-is.
+  (Amended: originally proposed an invented `OXDIVE_DEVIN_ORG` shell
+  fallback — official env name is strictly better.)
 - Jitter: ±25% uniform on the configured interval.
 
 ## Acceptance criteria
@@ -86,14 +88,15 @@ poll_task: AbortHandle-ish, create_fut latch}`.
    `DEVIN_CLOUD_API_KEY` set creates a session and streams synthesized
    events to the console sink (verified via wiremock).
 2. `steer` posts to the messages endpoint; pre-create steer errors.
-3. `cancel` calls the remote suspend endpoint (best-effort) and always
+3. `cancel` calls the remote archive endpoint (docs
+   have no suspend verb — archive is the closest documented close) (best-effort) and always
    tears down the poll task — no leaked tasks after `cancel` or `Done`.
 4. Poll synthesizes `Chunk` per new message exactly once (cursor monotonic);
    status enum maps per the ADR; unknown statuses degrade to `Thinking`.
 5. Terminal statuses emit `Done`/`Error` exactly once and stop polling.
 6. Missing org or missing api-key → `Event::Error`, no panic, no request
    fired without auth header.
-7. `OXDIVE_PROVIDER=devin-cloud OXDIVE_DEVIN_ORG=O` makes bar-launched
+7. `OXDIVE_PROVIDER=devin-cloud DEVIN_ORG_ID=org-x` makes bar-launched
    sessions use the adapter (shell_cfg path — unit-tested).
 8. Hermetic tests cover create/steer/cancel/poll-diff/status-map/error
    paths via `wiremock` (WI-0006 harness pattern).
@@ -102,7 +105,7 @@ poll_task: AbortHandle-ish, create_fut latch}`.
    `cargo doc --no-deps`, `cargo check --target x86_64-pc-windows-msvc
    -p oxdive-core` (unchanged core) + bin linux check.
 10. Env-gated live test `#[ignore]` hits the real API only when
-    `OXDIVE_TEST_DEVIN_CLOUD=1` + `DEVIN_CLOUD_API_KEY` + `OXDIVE_DEVIN_ORG`
+    `OXDIVE_TEST_DEVIN_CLOUD=1` + `DEVIN_API_KEY` + `DEVIN_ORG_ID`
     are set (skipped by default).
 
 ## Non-goals
