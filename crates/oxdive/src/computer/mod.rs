@@ -12,6 +12,8 @@
 //! best-effort (`wayland-legs` ADR).
 
 mod diff;
+pub(crate) mod enigo_input;
+pub(crate) mod rdev_events;
 mod resolve;
 
 #[cfg(target_os = "linux")]
@@ -214,6 +216,279 @@ fn outcome(index: usize, r: Result<()>, diff: Option<FrameDiff>) -> Outcome {
     }
 }
 
+/// All connected displays via xcap (cross-platform) as canonical
+/// `(index, Monitor)` pairs — the legs' raw enumeration.
+pub(crate) fn xcap_displays() -> Result<Vec<(u32, xcap::Monitor)>> {
+    let monitors =
+        xcap::Monitor::all().map_err(|e| Error::Substrate(format!("xcap monitors: {e}")))?;
+    Ok(monitors
+        .into_iter()
+        .enumerate()
+        .map(|(i, m)| (i as u32, m))
+        .collect())
+}
+
+/// Displays as `DisplayInfo` for UI/session consumption — same
+/// enumeration the substrate's `Capture` legs report.
+pub fn displays() -> Result<Vec<oxdive_core::computer::DisplayInfo>> {
+    Ok(xcap_displays()?
+        .into_iter()
+        .filter_map(|(i, m)| {
+            Some(oxdive_core::computer::DisplayInfo {
+                id: i,
+                bounds: oxdive_core::action::Rect {
+                    x: m.x().ok()?,
+                    y: m.y().ok()?,
+                    w: m.width().ok()?,
+                    h: m.height().ok()?,
+                },
+                scale: m.scale_factor().unwrap_or(1.0),
+                primary: m.is_primary().unwrap_or(false),
+            })
+        })
+        .collect())
+}
+
+/// Resolve every `Target`/`Point` inside `action` and return a rewritten
+/// clone carrying only global-coordinate `Target::Point`s. Legs receive
+/// already-resolved coords (the `Input` trait contract) — contract
+/// `Point` coords are display-relative, `Target::Ax` resolves via the
+/// ax leg / `bounds_hint` ladder. Resolution errors land on the action's
+/// Outcome rather than mid-leg.
+async fn resolve_action(
+    ax: Option<&dyn Ax>,
+    displays: &[oxdive_core::computer::DisplayInfo],
+    action: &oxdive_core::action::Action,
+) -> Result<oxdive_core::action::Action> {
+    use oxdive_core::action::{Action::*, Point, Target};
+    /// One target → global-coord `Target::Point` (`display_id` is
+    /// meaningless once coords are global — legs ignore it).
+    async fn gtarget(
+        ax: Option<&dyn Ax>,
+        displays: &[oxdive_core::computer::DisplayInfo],
+        t: &Target,
+    ) -> Result<Target> {
+        let (x, y) = resolve_target(ax, t, displays).await?;
+        Ok(Target::Point {
+            display_id: 0,
+            x,
+            y,
+        })
+    }
+    let mut a = action.clone();
+    match &mut a {
+        LeftClick(p) | RightClick(p) | DoubleClick(p) | MiddleClick(p) | Move(p)
+        | PointerEmphasis(p) => {
+            p.target = gtarget(ax, displays, &p.target).await?;
+        }
+        Drag(d) => {
+            d.from = gtarget(ax, displays, &d.from).await?;
+            d.to = gtarget(ax, displays, &d.to).await?;
+            if let Some(path) = &mut d.path {
+                for pt in path.iter_mut() {
+                    let (x, y) = resolve_target(
+                        ax,
+                        &Target::Point {
+                            display_id: pt.display_id,
+                            x: pt.x,
+                            y: pt.y,
+                        },
+                        displays,
+                    )
+                    .await?;
+                    *pt = Point {
+                        display_id: 0,
+                        x,
+                        y,
+                    };
+                }
+            }
+        }
+        Scroll(s) => {
+            if let Some(t) = &mut s.target {
+                *t = gtarget(ax, displays, t).await?;
+            }
+        }
+        _ => {}
+    }
+    Ok(a)
+}
+
+#[cfg(test)]
+mod resolve_tests {
+    //! Hermetic `resolve_action` coverage — stub ax leg + synthetic
+    //! displays, no real display needed.
+
+    use super::*;
+    use oxdive_core::action::{Action, AxSelector, PointerArgs, Rect, Target};
+    use oxdive_core::computer::{AxNode, AxTree, DisplayInfo};
+
+    struct StubAx;
+
+    #[async_trait]
+    impl Ax for StubAx {
+        async fn resolve(&self, _sel: &AxSelector) -> Result<Rect> {
+            Ok(Rect {
+                x: 500,
+                y: 300,
+                w: 40,
+                h: 20,
+            })
+        }
+        async fn tree(&self) -> Result<AxTree> {
+            Ok(AxTree {
+                root: AxNode {
+                    role: "root".into(),
+                    name: None,
+                    bounds: None,
+                    value: None,
+                    children: vec![],
+                },
+                focus_path: None,
+            })
+        }
+    }
+
+    fn displays() -> Vec<DisplayInfo> {
+        vec![DisplayInfo {
+            id: 0,
+            bounds: Rect {
+                x: 100,
+                y: 50,
+                w: 1920,
+                h: 1080,
+            },
+            scale: 1.0,
+            primary: true,
+        }]
+    }
+
+    fn sel() -> AxSelector {
+        AxSelector {
+            role: "button".into(),
+            name: None,
+            path: None,
+            bounds_hint: None,
+        }
+    }
+
+    fn point_of(a: &Action) -> (i32, i32) {
+        match a {
+            Action::LeftClick(p) => match &p.target {
+                Target::Point { x, y, .. } => (*x, *y),
+                t => panic!("expected Point, got {t:?}"),
+            },
+            a => panic!("expected LeftClick, got {a:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn ax_target_rewrites_to_resolved_point() {
+        // Stub ax resolves (500,300)+center -> global (520,310).
+        let a = Action::LeftClick(PointerArgs {
+            target: Target::Ax(sel()),
+            consequential: false,
+        });
+        let r = resolve_action(Some(&StubAx), &displays(), &a)
+            .await
+            .unwrap();
+        assert_eq!(point_of(&r), (520, 310));
+    }
+
+    #[tokio::test]
+    async fn point_target_gains_display_origin() {
+        // Display at (100,50): contract (10,20) -> global (110,70).
+        let a = Action::LeftClick(PointerArgs {
+            target: Target::Point {
+                display_id: 0,
+                x: 10,
+                y: 20,
+            },
+            consequential: false,
+        });
+        let r = resolve_action(None, &displays(), &a).await.unwrap();
+        assert_eq!(point_of(&r), (110, 70));
+    }
+
+    #[tokio::test]
+    async fn ax_no_leg_no_hint_errors() {
+        let a = Action::LeftClick(PointerArgs {
+            target: Target::Ax(sel()),
+            consequential: false,
+        });
+        assert!(resolve_action(None, &displays(), &a).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn ax_falls_back_to_bounds_hint() {
+        let mut s = sel();
+        s.bounds_hint = Some(Rect {
+            x: 40,
+            y: 60,
+            w: 20,
+            h: 10,
+        });
+        let a = Action::LeftClick(PointerArgs {
+            target: Target::Ax(s),
+            consequential: false,
+        });
+        // No ax leg — hint (40,60)+center -> (50,65).
+        let r = resolve_action(None, &displays(), &a).await.unwrap();
+        assert_eq!(point_of(&r), (50, 65));
+    }
+
+    #[tokio::test]
+    async fn drag_path_waypoints_resolve() {
+        use oxdive_core::action::{DragArgs, Point};
+        let a = Action::Drag(DragArgs {
+            from: Target::Ax(sel()),
+            to: Target::Point {
+                display_id: 0,
+                x: 5,
+                y: 5,
+            },
+            path: Some(vec![Point {
+                display_id: 0,
+                x: 1,
+                y: 2,
+            }]),
+            consequential: false,
+        });
+        let r = resolve_action(Some(&StubAx), &displays(), &a)
+            .await
+            .unwrap();
+        match r {
+            Action::Drag(d) => {
+                assert_eq!(
+                    d.from,
+                    Target::Point {
+                        display_id: 0,
+                        x: 520,
+                        y: 310
+                    }
+                );
+                assert_eq!(
+                    d.to,
+                    Target::Point {
+                        display_id: 0,
+                        x: 105,
+                        y: 55
+                    }
+                );
+                assert_eq!(
+                    d.path,
+                    Some(vec![Point {
+                        display_id: 0,
+                        x: 101,
+                        y: 52
+                    }])
+                );
+            }
+            r => panic!("expected Drag, got {r:?}"),
+        }
+    }
+}
+
 /// Which observe/act legs are present — used by tests and `capabilities()`.
 #[derive(Debug, Clone, Copy, Default)]
 struct Legs {
@@ -238,11 +513,12 @@ impl From<Legs> for ComputerCaps {
     }
 }
 
-// WI-0011: Windows backend — xcap DXGI/WGC + enigo SendInput + uiautomation.
+// WI-0011: Windows backend — xcap DXGI/GDI + enigo SendInput + UIA.
 #[cfg(windows)]
-pub mod windows {
-    // WI-0011 lands the implementation.
-}
+pub mod windows;
+
+#[cfg(windows)]
+pub use windows::WindowsComputer;
 
 // WI-0014: macOS backend — ScreenCaptureKit + CGEvent + xa11y-macos.
 #[cfg(target_os = "macos")]

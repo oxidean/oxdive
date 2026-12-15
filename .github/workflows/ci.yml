@@ -63,10 +63,24 @@ jobs:
       - name: cargo check oxdive-core (windows target)
         run: cargo check -p oxdive-core --target x86_64-pc-windows-msvc
       # Informational: the bin needs MSVC build tools (lib.exe) that Linux
-      # CI lacks — real check lands with WI-0011's windows runner.
+      # CI lacks — the hard gate is the windows-latest job below.
       - name: cargo check workspace (windows target)
         run: cargo check --workspace --target x86_64-pc-windows-msvc
         continue-on-error: true
+
+  # WI-0011: real Windows runner — MSVC resource compiler (gpui.rc),
+  # SendInput/UIA substrate legs compile only under a true toolchain.
+  check-windows-native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo check workspace
+        run: cargo check --workspace
+      - name: cargo clippy
+        run: cargo clippy --workspace -- -D warnings
+      - name: cargo test workspace
+        run: cargo test --workspace
 
   # aarch64-apple-darwin cannot resolve from Linux without an SDK
   # (osxcross) — deferred to WI-0014's real macOS runner. See

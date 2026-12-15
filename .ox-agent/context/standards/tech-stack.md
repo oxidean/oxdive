@@ -65,3 +65,13 @@ Debian/Ubuntu equivalents live in `docs/research/substrate.md`; CI images instal
 - **`libclang` is required** — `xcap`→`pipewire-sys`/`libspa-sys` run bindgen in their build scripts. No system `clang` on this box; `LIBCLANG_PATH` pointing at a dir containing `libclang.so` works (Swift toolchain has one: `~/.local/share/swiftly/toolchains/6.2.1/usr/lib`, self-contained, zero missing deps). Proper fix on Arch: `sudo pacman -S clang`. On CI images, install `clang`/`libclang` packages.
 - **`ashpd` needs `default-features = false`** — its default enables `tokio`, while `gpui_platform_linux` enables `async-io` on the same `ashpd@0.13`; enabling both is a hard `compile_error!`. Inherit the runtime from gpui's enablement.
 - `kache` wraps rustc via `~/.cargo/config.toml` (`rustc-wrapper = "kache"`); env vars passed at invocation DO reach build scripts under it. `KACHE_DISABLED=1` bypasses caching for a run.
+
+## Build-environment gotchas — Windows (WI-0011, 2026-12-16)
+- **`cargo xwin check/build --target x86_64-pc-windows-msvc` works from WSL** — first run downloads ~700MB MSVC CRT/SDK bundle. `gpui`'s build script needs an RC compiler for `gpui.rc`: `embed-resource` probes `llvm-rc` for `-msvc` targets but honors `RC_x86_64_pc_windows_msvc`/`RC` env vars — point it at GNU `windres` (`pacman -Sp mingw-w64-binutils` → mirror download → `tar -xf`, no sudo; shim at `.tools/usr/bin/x86_64-w64-mingw32-windres`).
+- **xcap `Monitor` is `!Send` on Windows** (raw `HMONITOR` = `*mut c_void`) — keep enumeration + `capture_image()` inside the same `spawn_blocking` closure; never move a `Monitor` across threads.
+- **raw-window-handle 0.6 `Win32WindowHandle.hwnd` is `NonZeroIsize`** → `.get()`; `windows-sys` 0.60 `HWND` is `*mut c_void` (was `isize` in ≤0.59).
+- **SendInput can't cross integrity levels** — elevated targets need UIA `Invoke` or a `uiAccess="true"` manifest (requires signing + Program Files install). Elevated apps get `ax:false`-style degradation, not silent failure.
+- **rdev's Windows hook can't see `LLKHF_INJECTED`** — echo suppression relies on the `dwExtraInfo` marker + `ActuationLog` correlation, same contract as Linux.
+- **enigo `set_dpi_awareness()` is mandatory on Windows** — Per-Monitor-V2 or absolute coords DPI-virtualize on scaled displays. Called in `WindowsComputer::detect()`.
+- **Native host smoke**: `wslpath -w` the exe path and run via `powershell.exe` — `OXDIVE_PROBE=1 oxdive.exe` prints caps (verified live: all legs true on Jesse's desktop).
+- `windows-sys` + `uiautomation` are `[target.'cfg(windows)'.dependencies]`; `x11rb`/`xa11y`/`wl-cast`/`atspi` under `cfg(linux)` — keep new OS deps gated the same way or the unused-deps lint fires on the other target.

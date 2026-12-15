@@ -37,15 +37,15 @@ pub fn pick_input(probe: &SessionProbe, log: ActuationLog) -> Option<Box<dyn Inp
 /// enigo `wayland`-feature input — the `wayland_display` setting steers
 /// enigo onto the wlr backend.
 pub struct WlrInput {
-    inner: super::x11::X11Input, // reuse the enigo-backed impl — enigo
-                                 // selects its backend from Settings
+    inner: super::super::enigo_input::EnigoInput, // reuse the enigo-backed impl — enigo
+                                                  // selects its backend from Settings
 }
 
 impl WlrInput {
     /// Fails when enigo can't init a wayland backend (no wlr protocols).
     pub fn new(log: ActuationLog) -> Result<Self> {
         Ok(Self {
-            inner: super::x11::X11Input::new_wayland(log)?,
+            inner: super::x11::wayland_input(log)?,
         })
     }
 }

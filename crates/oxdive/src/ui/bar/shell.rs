@@ -13,8 +13,8 @@ use oxdive_core::computer::DisplayInfo;
 use oxdive_core::provider::SessionCfg;
 
 use crate::computer::InputEvent;
-use crate::computer::linux::detect::SessionKind;
 use crate::ui::overlay::GpuiOverlay;
+use crate::ui::overlay::window::OverlayBackend;
 use crate::ui::overlay::window::open_overlay;
 
 use super::input::PromptInput;
@@ -42,7 +42,7 @@ pub struct Shell {
     pub session: Option<SessionHandle>,
     sink: BarUiSink,
     displays: Vec<DisplayInfo>,
-    kind: SessionKind,
+    backend: OverlayBackend,
     /// WI-0012 voice pipeline — Some only when `OXDIVE_VOICE` enables
     /// it AND a mic device exists (else a one-time warn already fired).
     voice: Option<crate::voice::ctrl::VoiceController>,
@@ -65,7 +65,7 @@ pub struct ShellApp {
 pub fn open_shell(
     cx: &mut App,
     displays: Vec<DisplayInfo>,
-    kind: SessionKind,
+    backend: OverlayBackend,
     events: Option<mpsc::Receiver<InputEvent>>,
 ) -> Result<ShellApp> {
     let bar = cx.new(|_| BarState::default());
@@ -99,7 +99,7 @@ pub fn open_shell(
         session: None,
         sink,
         displays,
-        kind,
+        backend,
         voice,
         mic_active: false,
     });
@@ -316,7 +316,7 @@ impl Shell {
         let (steer_tx, steer_rx) = mpsc::channel::<String>(64);
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let (overlay, overlay_rx) = GpuiOverlay::channel();
-        let surface = open_overlay(cx, self.displays.clone(), self.kind, overlay_rx)
+        let surface = open_overlay(cx, self.displays.clone(), self.backend, overlay_rx)
             .map_err(|e| tracing::warn!("overlay unavailable: {e}"))
             .ok();
         let sink = self.sink.clone();

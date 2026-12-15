@@ -3,10 +3,10 @@
 
 pub mod handle;
 pub mod scene;
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 pub mod window;
 
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 pub mod view;
 
 pub use handle::GpuiOverlay;

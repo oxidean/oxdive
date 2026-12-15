@@ -240,14 +240,14 @@ impl Overlay for DelegatedOverlay {
 /// The MCP server — one per session (agent spawns it via mcpServers).
 #[derive(Clone)]
 pub struct OxdiveMcp {
-    executor: Arc<Executor<crate::computer::LinuxComputer, DelegatedOverlay>>,
+    executor: Arc<Executor<crate::HostComputer, DelegatedOverlay>>,
     gate: Arc<std::sync::Mutex<SafetyGate>>,
     review: ReviewMode,
 }
 
 impl OxdiveMcp {
     pub fn new(review: ReviewMode) -> oxdive_core::Result<Self> {
-        let computer = crate::computer::LinuxComputer::detect();
+        let computer = crate::HostComputer::detect();
         Ok(Self {
             executor: Arc::new(Executor::new(computer, DelegatedOverlay)),
             gate: Arc::new(std::sync::Mutex::new(SafetyGate::new())),

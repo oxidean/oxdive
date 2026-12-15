@@ -2,11 +2,14 @@
 //! `AxNode` trees and key-name mapping. Display-dependent and leg-facing
 //! resolution lives in `mod.rs::resolve_target`.
 
+#[cfg(target_os = "linux")]
 use oxdive_core::action::{AxSelector, Rect};
+#[cfg(target_os = "linux")]
 use oxdive_core::computer::AxNode;
 
 /// Does `node` match `sel`? Role must equal; `name` (when present) is a
 /// case-insensitive substring match — providers send fuzzy names.
+#[cfg(target_os = "linux")]
 pub fn node_matches(node: &AxNode, sel: &AxSelector) -> bool {
     if !node.role.eq_ignore_ascii_case(&sel.role) {
         return false;
@@ -23,10 +26,12 @@ pub fn node_matches(node: &AxNode, sel: &AxSelector) -> bool {
 /// DFS for the first matching node with known bounds. `path` (when
 /// present) constrains ancestry: the match's ancestors from the root
 /// must carry those roles in order (roles only — names optional).
+#[cfg(target_os = "linux")]
 pub fn find_in_tree(root: &AxNode, sel: &AxSelector) -> Option<Rect> {
     find_inner(root, sel, &mut Vec::new())
 }
 
+#[cfg(target_os = "linux")]
 fn find_inner(node: &AxNode, sel: &AxSelector, ancestry: &mut Vec<String>) -> Option<Rect> {
     if node_matches(node, sel)
         && path_satisfies(ancestry, sel.path.as_deref())
@@ -46,7 +51,8 @@ fn find_inner(node: &AxNode, sel: &AxSelector, ancestry: &mut Vec<String>) -> Op
 
 /// `path` (root→parent order) must appear as a subsequence of the
 /// node's ancestor roles — intermediate unspecified levels are allowed.
-fn path_satisfies(ancestry: &[String], path: Option<&[String]>) -> bool {
+#[cfg(target_os = "linux")]
+pub(crate) fn path_satisfies(ancestry: &[String], path: Option<&[String]>) -> bool {
     match path {
         None | Some([]) => true,
         Some(p) => {
@@ -63,7 +69,7 @@ pub fn normalize_key_name(key: &str) -> String {
     key.trim().to_lowercase()
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

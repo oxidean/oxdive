@@ -18,6 +18,7 @@ use gpui::{
 use oxdive_core::Result;
 use oxdive_core::computer::DisplayInfo;
 
+#[cfg(target_os = "linux")]
 use crate::computer::linux::detect::SessionKind;
 
 use super::scene::OverlayScene;
@@ -28,13 +29,19 @@ use super::view::OverlayView;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayBackend {
     /// zwlr_layer_shell overlay surface (Wayland).
+    #[cfg(target_os = "linux")]
     LayerShell,
     /// override_redirect popup + XShape input-region (X11).
+    #[cfg(target_os = "linux")]
     X11Popup,
+    /// WS_EX_TOPMOST popup + exstyle click-through (Windows).
+    #[cfg(windows)]
+    WinPopup,
 }
 
 /// Backend choice from the session probe. `None` → no overlay strategy
 /// for this session (degrade path).
+#[cfg(target_os = "linux")]
 pub fn backend_for(kind: &SessionKind) -> Option<OverlayBackend> {
     match kind {
         SessionKind::Wayland => Some(OverlayBackend::LayerShell),
@@ -72,7 +79,7 @@ impl OverlaySurface {
 pub fn open_overlay(
     cx: &mut App,
     displays: Vec<DisplayInfo>,
-    kind: SessionKind,
+    backend: OverlayBackend,
     rx: async_channel::Receiver<super::scene::OverlayOp>,
 ) -> Result<OverlaySurface> {
     let scene = cx.new(|_| OverlayScene::new(displays.clone()));
@@ -105,9 +112,6 @@ pub fn open_overlay(
         })
     };
 
-    let backend = backend_for(&kind).ok_or_else(|| {
-        oxdive_core::Error::Unsupported(format!("no overlay backend for {kind:?}"))
-    })?;
     let windows = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let mut open_tasks = Vec::new();
     for d in &displays {
@@ -162,6 +166,7 @@ fn window_options(d: &DisplayInfo, backend: OverlayBackend) -> WindowOptions {
         kind: match backend {
             // `gpui_platform` is always built with its `wayland` feature
             // in this crate, so `LayerShell` exists unconditionally here.
+            #[cfg(target_os = "linux")]
             OverlayBackend::LayerShell => {
                 WindowKind::LayerShell(gpui::layer_shell::LayerShellOptions {
                     namespace: "oxdive-overlay".into(),
@@ -176,7 +181,10 @@ fn window_options(d: &DisplayInfo, backend: OverlayBackend) -> WindowOptions {
                     keyboard_interactivity: gpui::layer_shell::KeyboardInteractivity::None,
                 })
             }
+            #[cfg(target_os = "linux")]
             OverlayBackend::X11Popup => WindowKind::PopUp,
+            #[cfg(windows)]
+            OverlayBackend::WinPopup => WindowKind::PopUp,
         },
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         ..Default::default()
@@ -211,8 +219,39 @@ fn apply_click_through(window: &mut Window, backend: OverlayBackend) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn apply_click_through(window: &mut Window, _backend: OverlayBackend) {
+    // Windows click-through: WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE
+    // on the HWND — the PopUp kind already gives topmost+toolwindow
+    // (`windows-clickthrough` ADR).
+    use raw_window_handle::HasWindowHandle;
+    match window.window_handle().map(|h| h.as_raw()) {
+        Ok(raw_window_handle::RawWindowHandle::Win32(h)) => {
+            win32_click_through(h.hwnd.get() as *mut core::ffi::c_void);
+        }
+        _ => tracing::warn!("overlay: no raw Win32 handle — window stays clickable"),
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn apply_click_through(_window: &mut Window, _backend: OverlayBackend) {}
+
+/// WS_EX_TRANSPARENT + WS_EX_LAYERED + WS_EX_NOACTIVATE → every pointer
+/// event falls through and the window never steals focus.
+#[cfg(windows)]
+fn win32_click_through(hwnd: *mut core::ffi::c_void) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TRANSPARENT,
+    };
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let new = ex | (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize;
+        if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new) == 0 {
+            tracing::warn!("overlay exstyle: SetWindowLongPtrW failed");
+        }
+    }
+}
 
 /// XShape `ShapeInput` := empty → every pointer event falls through.
 #[cfg(target_os = "linux")]

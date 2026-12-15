@@ -387,7 +387,7 @@ impl Input for PortalInput {
 /// GlobalShortcuts portal input-events leg — Chord events only (no raw input listening exists on Wayland) — KDE/GNOME expose it; absent portal
 /// interface → leg absent.
 pub struct PortalInputEvents {
-    chords: Vec<super::x11::Chord>,
+    chords: Vec<super::super::rdev_events::Chord>,
 }
 
 impl PortalInputEvents {
@@ -396,19 +396,19 @@ impl PortalInputEvents {
     pub fn new() -> Result<Self> {
         Ok(Self {
             chords: vec![
-                super::x11::Chord {
+                super::super::rdev_events::Chord {
                     id: 0,
                     trigger: "LOGO".into(), // placeholder — real binding set by portal
                     modifiers: vec![],
                     count: 1,
                 },
-                super::x11::Chord {
+                super::super::rdev_events::Chord {
                     id: 1,
                     trigger: "esc2".into(),
                     modifiers: vec![],
                     count: 2,
                 },
-                super::x11::Chord {
+                super::super::rdev_events::Chord {
                     id: 2,
                     trigger: "mic".into(), // portal shortcut id; binding is portal-side
                     modifiers: vec![],
