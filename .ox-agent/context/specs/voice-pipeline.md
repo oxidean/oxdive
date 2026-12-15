@@ -69,20 +69,20 @@ pub trait SttEngine: Send {
 
 ## Acceptance criteria
 
-- [ ] 1. `Chord(2)` toggles capture: Begin→frames flow to engine,
+- [x] 1. `Chord(2)` toggles capture: Begin→frames flow to engine,
        End→flush→`Final` transcript emitted; second Begin starts a new
        utterance. Tested with FakeStt + scripted frames (no real mic).
-- [ ] 2. Final transcript → `submit_prompt` — pre-run starts a session;
+- [x] 2. Final transcript → `submit_prompt` — pre-run starts a session;
        mid-run delivers `steer` (ScriptedSession journal).
-- [ ] 3. Mic indicator row appears while capturing, clears on End;
+- [x] 3. Mic indicator row appears while capturing, clears on End;
        `🎙` prefix on voice transcript rows.
-- [ ] 4. `voice.enabled` falsy → Chord(2) no-op warn; nothing spawns.
-- [ ] 5. `OpenAiStt` posts `{base}/audio/transcriptions` multipart with
+- [x] 4. `voice.enabled` falsy → Chord(2) no-op warn; nothing spawns.
+- [x] 5. `OpenAiStt` posts `{base}/audio/transcriptions` multipart with
        bearer key from `api_key_env` (wiremock assertion).
-- [ ] 6. Capture drops frames (not backpressure) when the channel is
+- [x] 6. Capture drops frames (not backpressure) when the channel is
        full — try_send + count.
-- [ ] 7. Controller `stop()` joins the thread; bar exit doesn't leak it.
-- [ ] 8. Full gate sweep: fmt, clippy `-D warnings`, workspace tests,
+- [x] 7. Controller `stop()` joins the thread; bar exit doesn't leak it.
+- [x] 8. Full gate sweep: fmt, clippy `-D warnings`, workspace tests,
        deny, doc, oxdive-core windows check.
 
 ## Non-goals
