@@ -1,20 +1,11 @@
-# Binaries / build output
-/oxdive
+# Rust
+/target
+**/target
+
+# Packaging / build output
 /dist/
 /build/
 *.exe
-*.dll
-*.so
-*.dylib
-
-# Go
-*.test
-*.out
-vendor/
-
-# Wails / frontend
-frontend/node_modules/
-frontend/dist/
 
 # OS noise
 .DS_Store

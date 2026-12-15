@@ -1,8 +1,10 @@
 # OxDive — plan
 
-A cross-platform (macOS / Windows / Linux) reverse-engineered equivalent of OpenAI's **Skydive** — "use your computer at the speed of thought" — written in **Go**, provider-agnostic by design (OpenAI, Devin, Hermes, any OpenAI-compatible endpoint, local GUI models), built under the **ox-agent** AI-SDLC pipeline.
+A cross-platform (macOS / Windows / Linux) reverse-engineered equivalent of OpenAI's **Skydive** — "use your computer at the speed of thought" — written in **Rust** on **GPUI**, provider-agnostic by design (OpenAI, Devin, Hermes, any OpenAI-compatible endpoint, local GUI models), built under the **ox-agent** AI-SDLC pipeline.
 
-Research digests: `docs/research/skydive.md` (feature surface + reverse-engineered architecture), `docs/research/substrate.md` (per-OS Go tech), `docs/research/providers.md` (provider protocols).
+Language decision: `.ox-agent/context/decisions/language-and-ui.md` (Rust+GPUI over the provisional Go choice — rationale + accepted risks). Crate index: `.ox-agent/context/standards/tech-stack.md`.
+
+Research digests: `docs/research/skydive.md` (feature surface + reverse-engineered architecture), `docs/research/substrate.md` (per-OS substrate tech — the Go library list is superseded; the OS findings stand), `docs/research/providers.md` (provider protocols).
 
 ## 1. What Skydive is, in one line
 
@@ -14,10 +16,10 @@ OxDive keeps the UX and the client architecture, and opens the two things OpenAI
 
 | SkyDive capability | OxDive match |
 |---|---|
-| Hotkey-summoned floating bar (⌃Space) | Global hotkey + frameless always-on-top bar (Wails v3), systray presence |
-| Sees screen continuously | `Computer.Observe` — screenshot stream (per-OS capture) **+ AX tree** (structured grounding — an improvement over pure pixels) |
-| Own cursor: click/type/scroll/navigate | `Computer.Act` — canonical action protocol executed per-OS |
-| Voice + typed input | Typed first; voice = streaming STT (provider audio or local whisper) → same prompt channel. Raw-audio-to-model only where provider supports it (Realtime API) |
+| Hotkey-summoned floating bar (⌃Space) | Global hotkey (`rdev`) + frameless always-on-top GPUI bar window, systray presence |
+| Sees screen continuously | `Computer::observe` — capture stream (`xcap`) **+ AX tree** (`xa11y`) — structured grounding, an improvement over pure pixels |
+| Own cursor: click/type/scroll/navigate | `Computer::act` — canonical action protocol executed per-OS (`enigo`, `xa11y` AX actions) |
+| Voice + typed input | Typed first; voice = streaming STT (`cpal` mic → provider audio or local whisper) → same prompt channel. Raw-audio-to-model only where provider supports it (Realtime API) |
 | Acts before you finish speaking | Streaming input → speculative action queue; barge-in cancels/redirects |
 | On-screen drawing/annotations/pointers | Overlay layer: `annotate {pointer,circle,draw,text,ttl}` + `clear_annotations`, hover-to-dismiss |
 | Guide mode vs Do mode | Same two modes; guide = annotations + text only, no actuation |
@@ -34,51 +36,56 @@ OxDive keeps the UX and the client architecture, and opens the two things OpenAI
 ## 3. Architecture
 
 ```
-┌──────────────────────────── oxdive (one Go binary per OS) ─┐
-│  cmd/oxdive                                                │
-│  internal/ui        floating bar, transcript, permissions  │
-│  internal/overlay   annotations, fake-cursor, indicators   │
-│  internal/hotkey    global summon shortcut                 │
-│  internal/voice     mic capture → STT/audio → prompt chan  │
-│  internal/session   conversation state, memory, instr.     │
-│  internal/agent     observe→think→act loop, steering,      │
-│                     speculative queue, cancel              │
-│  internal/safety    consequential gate, injection guard,   │
-│                     takeover detection                     │
-│  internal/computer  Computer iface — capture/input/ax      │
-│    ├── darwin   sckit-go · input-go · kinax-go             │
-│    ├── windows  go-mswin/screencapture · robotgo · UIA     │
-│    └── linux    kbinani/x11 · XTest/portal · AT-SPI/dbus   │
-│  internal/provider                                         │
-│    ├── compat     OpenAI chat/resp tool-loop (+Anthropic)  │
-│    ├── acp        acp-go-sdk → devin/hermes/codex/claude…  │
+┌─────────────────────── oxdive (one Rust binary per OS) ────┐
+│  crates/oxdive        app entry — GPUI app, --daemon mode  │
+│  crates/oxdive-ui     bar, transcript, permissions,        │
+│                       overlay annotations, indicators      │
+│  crates/oxdive-voice  cpal mic → STT/audio → prompt chan   │
+│  crates/oxdive-agent  observe→think→act loop, steering,    │
+│                       speculative queue, cancel            │
+│  crates/oxdive-safety consequential gate, injection guard, │
+│                       takeover detection                   │
+│  crates/oxdive-computer  Computer trait — capture/input/ax │
+│    ├── linux   xcap · enigo/XTest · wl-cast/portal · atspi │
+│    ├── windows xcap DXGI · enigo/SendInput · uiautomation  │
+│    └── macos   xcap/scap SCK · enigo/CGEvent · xa11y-macos │
+│  crates/oxdive-provider  Provider trait                    │
+│    ├── compat     OpenAI-compat tool loop (reqwest)        │
+│    ├── acp        agent-client-protocol → devin/hermes/…   │
 │    ├── devincloud REST sessions (delegated)                │
-│    └── guimodel   UI-TARS/OpenCUA action-format parser     │
-│  internal/mcpserver  expose computer tools over MCP        │
-│                     (ACP agents + external tools consume)  │
+│    └── guimodel   UI-TARS/OpenCUA action parser            │
+│  crates/oxdive-mcp    rmcp server — computer tools out     │
+│                       (ACP agents + external tools)        │
+│  crates/oxdive-action canonical action schema (serde;      │
+│                       public MCP/tool contract)            │
 └────────────────────────────────────────────────────────────┘
 ```
 
 Two agent archetypes share the substrate:
 
-- **Driver mode** (SkyDive's shape): built-in loop feeds observation frames to an OpenAI-compat/GUI model; tool calls → `computer.Act`.
+- **Driver mode** (SkyDive's shape): built-in loop feeds observation frames to an OpenAI-compat/GUI model; tool calls → `Computer::act`.
 - **Delegate mode** (our edge): an ACP agent (Devin local, Hermes, Codex…) or Devin Cloud session receives the task; OxDive's MCP tool server gives it `screenshot/click/type/…` so it can actually work the desktop. Permission requests route to the bar.
 
 ## 4. Repo layout
 
 ```
 oxdive/
-  go.mod                     # module github.com/oxidean/oxdive
-  cmd/oxdive/main.go         # app entry (wails3 app or headless --daemon)
-  internal/{ui,overlay,hotkey,voice,session,agent,safety,computer,provider,mcpserver}
-  pkg/action/                # canonical action schema (public: MCP contract)
+  Cargo.toml / Cargo.lock    # workspace
+  rust-toolchain.toml        # channel = stable (GPUI tracks latest stable)
+  crates/
+    oxdive/                  # bin entry — GPUI app, --daemon headless mode
+    oxdive-action/           # canonical action schema (public: MCP contract)
+    oxdive-computer/         # Computer trait + linux/windows/macos impls
+    oxdive-provider/         # Provider trait + 4 adapters
+    oxdive-ui/               # GPUI views: bar, transcript, permissions, overlay
+    oxdive-voice/            # cpal mic → STT/audio → prompt channel
+    oxdive-mcp/              # rmcp server exposing computer tools
   docs/research/*.md         # the three digests
-  frontend/                  # wails3 webview (bar + transcript)
   .ox-agent/                 # scaffolded SDLC state
   PLAN.md
 ```
 
-Go 1.26+, `CGO_ENABLED=0` targets wherever backend libs allow (robotgo tag-selectable, KinKit purego).
+Rust stable via `rust-toolchain.toml`; crates.io deps only, pinned minors — GPUI upgrades are deliberate, not floating.
 
 ## 5. ox-agent work breakdown
 
@@ -88,29 +95,30 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 
 | WI | Title | Depends on | Notes |
 |---|---|---|---|
-| WI-1 | Foundations: module layout, CI, lint, canonical action schema, Computer+Provider ifaces, fake computer for tests | — | ADRs land here: action protocol, provider SPI, per-OS strategy |
-| WI-2 | Computer substrate on **Linux** — X11 capture/input/hotkey first, Wayland portal+PipeWire best-effort | WI-1 | All flavours (X11 full, Wayland documented gaps); WSLg dev loop |
-| WI-3 | Overlay annotations + agent cursor indicator | WI-2 | annotate/clear actions, hover-dismiss |
-| WI-4 | Floating bar UI: summon, prompt field, session view, stop/pause | WI-2 | Wails v3 pinned; Windows transparency×click-through pitfall |
+| WI-1 | Foundations: workspace layout, CI, clippy/lint, canonical action schema, Computer+Provider traits, fake computer for tests | — | ADRs land here: action protocol, provider SPI, per-OS strategy |
+| WI-2 | Computer substrate on **Linux** — X11 capture/input/hotkey first, Wayland portal+PipeWire best-effort | WI-1 | `xcap` (XCB/PipeWire) + `enigo` XTest + `atspi`/`xa11y`; `wl-cast` for wlroots, `ashpd` portal for GNOME/KDE; WSLg dev loop |
+| WI-3 | Overlay annotations + agent cursor indicator | WI-2 | annotate/clear actions, hover-dismiss; always-on-top/click-through window-kind spike per backend |
+| WI-4 | Floating bar UI: summon, prompt field, session view, stop/pause | WI-2 | GPUI pinned; `gpui_platform` wayland+x11+font-kit features |
 | WI-5 | Action executor + safety gate (consequential review, takeover detect, stop) | WI-1,WI-2 | coordinate validation, action pacing knob |
-| WI-6 | compat provider + tool loop → **first working agent** | WI-2,WI-5 | Ollama/Ninfer/OpenAI; capability probe |
+| WI-6 | compat provider + tool loop → **first working agent** | WI-2,WI-5 | Ollama/Ninfer/OpenAI via `reqwest`; capability probe |
 | WI-7 | Guide mode (annotate-only, no actuation) | WI-3,WI-6 | cheap after 6 |
-| WI-8 | ACP provider + MCP computer-tools server | WI-5 | devin acp, hermes acp, codex… via registry config |
+| WI-8 | ACP provider + MCP computer-tools server | WI-5 | `agent-client-protocol` (process+stdio) + `rmcp`; devin acp, hermes acp, codex… via registry config |
 | WI-9 | Devin Cloud delegated sessions | WI-4 | REST poll → status surfacing |
 | WI-10 | Session memory + custom instructions + steering polish | WI-6 | steer-mid-run queue, Esc×2 |
-| WI-11 | Second OS substrate (Windows) | WI-2 | DXGI + SendInput + UIA; testable via host |
-| WI-12 | Voice pipeline | WI-6 | provider STT/audio vs local whisper; barge-in |
+| WI-11 | Second OS substrate (Windows) | WI-2 | `xcap` DXGI/WGC + `enigo` SendInput + `uiautomation`; testable via host |
+| WI-12 | Voice pipeline | WI-6 | `cpal` + provider STT/audio vs local whisper; barge-in |
 | WI-13 | GUI-model adapter (UI-TARS-2 et al.) | WI-6 | local-speed path |
-| WI-14 | Third OS substrate (macOS) | WI-11 | sckit-go/input-go/kinax-go; needs Mac access or CI runner |
-| WI-15 | Packaging/signing/notarize + permission onboarding UX | per-OS WI | GoReleaser: nfpm deb/rpm/**archlinux** + **PKGBUILD→AUR**, NSIS, notarize, TCC walkthrough |
+| WI-14 | Third OS substrate (macOS) | WI-11 | `xcap`/`scap` SCK + `enigo` CGEvent + `xa11y-macos`; needs Mac access or CI runner; least-tested leg → spike first |
+| WI-15 | Packaging/signing/notarize + permission onboarding UX | per-OS WI | `cargo-dist` installers + `nfpm` deb/rpm/**archlinux** + **PKGBUILD→AUR**, signing, notarize, TCC walkthrough |
 
 Sequencing: WI-1 → WI-2 → {WI-3, WI-4, WI-5} → WI-6 = **vertical slice on one OS**: hotkey → bar → prompt → model loop → cursor acts. Everything after is additive breadth.
 
 ## 6. Risks / honest limits
 
 - **Speed parity is unreachable** with generic providers — Terra's interleaved stream is private. Mitigation: diffs not full frames, AX-grounding to skip screenshots, speculative action batching, GUI models for local latency.
-- **Wayland is partial by nature** — GNOME capture needs portal+PipeWire (no pure-Go consumer yet — may need a small CGO shim or external helper); no guaranteed always-on-top/global-hotkey/cursor-pos. Ship X11 + best-effort Wayland, document.
+- **Wayland is partial by nature** — GNOME/KDE capture+input needs portal+PipeWire+RemoteDesktop (`ashpd` + `pipewire`/`wl-cast` paths exist in Rust — better coverage than the Go options); no guaranteed always-on-top/global-hotkey/cursor-pos. Ship X11 + best-effort Wayland, document.
 - **Linux-first dev loop runs on WSLg** — this box exposes Wayland + XWayland, so capture/input/overlay paths are testable locally; bare-metal GNOME/KDE/wlroots validation still required before release (global hotkey + always-on-top differ under WSLg).
-- **macOS last** — can't be tested from this WSL box; needs hardware access from Jesse or CI runners.
+- **macOS last** — can't be tested from this WSL box; needs hardware access from Jesse or CI runners. `xa11y-macos`/`objc2` AX is the least battle-tested leg — WI-14 spikes it.
+- **GPUI is pre-1.0** — breaking API churn on upgrades; pin + upgrade deliberately, keep UI behind `oxdive-ui`. Overlay click-through/always-on-top flags verified per-OS in the WI-3 spike.
 - **Prompt injection on screen content** is a live problem everywhere (Terra itself circumvents warnings 29.6% in max-effort evals) — our gate + domain policy is a mitigation, not a fix.
-- **Wails v3 overlay on Windows** has the transparency×click-through bug class — spike early (WI-3) before committing the bar to it.
+- **Rust build cost** — big dependency graph (GPUI + media + substrate); `kache` cache mitigates locally and in CI (`kunobi-ninja/kache-action@v1`).

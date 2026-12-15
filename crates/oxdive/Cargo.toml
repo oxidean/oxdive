@@ -1,0 +1,36 @@
+[package]
+name = "oxdive"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform desktop agent — a reverse-engineered, provider-agnostic OpenAI Skydive"
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+agent-client-protocol = { version = "5", features = ["process", "stdio"] }
+agent-client-protocol-rmcp = "5"
+rmcp = { version = "3", features = ["server", "client", "transport-io"] }
+xcap = "0.10"
+enigo = "0.6"
+xa11y = "0.16"
+rdev = "0.5"
+cpal = "0.18"
+portable-pty = "0.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+atspi = "0.30"
+ashpd = { version = "0.13", default-features = false }
+wl-cast = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+uiautomation = "0.26"
