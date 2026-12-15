@@ -54,6 +54,13 @@ fn cmd_run(args: &[String]) -> oxdive_core::Result<()> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "-h" | "--help" => {
+                eprintln!(
+                    "usage: oxdive run --model M [--base-url U] [--provider ID] \
+                     [--vision] [--set k=json] <task>"
+                );
+                return Ok(());
+            }
             "--provider" => {
                 cfg.provider_id = args.get(i + 1).cloned().unwrap_or_default();
                 i += 2;
