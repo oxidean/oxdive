@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "WI-0016",
+  "title": "Floating bar UI: summon, prompt field, session view, stop/pause",
+  "state": "archived",
+  "profile": "normal",
+  "current_stage": "intake",
+  "created_at": "2026-12-15T18:51:20Z",
+  "updated_at": "2026-12-15T18:51:32Z",
+  "git_baseline": "f9c0b5f243c488c143830b87879facfbd304bc56"
+}

@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T18:50:01Z"
+generated_at: "2026-12-15T18:54:10Z"
 files:
     - path: context/decisions/action-protocol.md
       sha256: 53f05c931ddb1f98abc8221435a2d04bc76d5c150c4aa5bfc4c015f1f4900811
@@ -16,6 +16,18 @@ files:
     - path: context/decisions/ax-resolution.md
       sha256: eb56538d1defae402896c05748b1ac2bf2c6c434142742f58b220e04298bd326
       bytes: 1228
+      kind: decision
+    - path: context/decisions/bar-prompt-input.md
+      sha256: 94dfa3a78309332665310dc0d11b6014e6f57970a31f41cabf52f5771b679e0e
+      bytes: 1380
+      kind: decision
+    - path: context/decisions/bar-shell-topology.md
+      sha256: f35ca1e661f65d3fb189e93f8319380e577f61b2e9f67f1725224b8b939dfdab
+      bytes: 2050
+      kind: decision
+    - path: context/decisions/bar-ui-interaction.md
+      sha256: 25bff47dab3dd7a13414275df910fe882b20edca459517b1e8eefd1bbdd28018
+      bytes: 1909
       kind: decision
     - path: context/decisions/ci-and-lint.md
       sha256: aa50de9f9ee64afd68efc13968dc20d7a72313e438b4128ea77ced47ba3389da
