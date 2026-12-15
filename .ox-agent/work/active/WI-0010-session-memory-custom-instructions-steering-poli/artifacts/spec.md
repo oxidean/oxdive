@@ -39,8 +39,10 @@ pub struct SessionInput {
 - Bounded mpsc(64); producer `try_send`; full → `ui.warn("steer queue
   full")` — never blocks the UI.
 - **Bar**: `user_submit` while `session.is_some()` →
-  `proxy_tx.try_send(text)` (replaces the WI-0010 "lands in WI-0010"
-  warn); `proxy_tx`/`proxy_rx` retype to `String`.
+  `steer_tx.try_send(text)` (replaces the WI-0010 "lands in WI-0010"
+  warn); `steer_tx`/`steer_rx` is a NEW `mpsc::Sender<String>` on
+  `SessionHandle` — `proxy_tx` stays `InputEvent` (`stop_session`
+  sends `Chord` through it).
 - `next_text(None)` pends (same pattern as `next_input`).
 
 ## Contract 2 — custom instructions (`instructions.rs`)
@@ -62,7 +64,10 @@ pub fn resolve_instructions(cwd: &Path) -> String;
 ## Contract 3 — session memory (`memory.rs`)
 
 ```rust
-pub struct MemorySink<U: UiSink> { inner: U, file: File, .. }
+pub struct MemorySink<U: UiSink> { inner: U, w: Option<BufWriter<File>>, .. }
+// wrap(inner, task, provider, model) — infallible; fs failure
+// degrades to inner sink + warn (memory never blocks a run).
+// wrap_at(inner, dir, ...) — test seam (no env mutation).
 pub fn sessions_dir() -> PathBuf;        // ~/.local/share/oxdive/sessions
 pub fn gc_sessions(dir: &Path, keep: usize); // newest-50
 pub fn list_sessions(dir: &Path) -> Vec<SessionMeta>;
@@ -71,15 +76,16 @@ pub fn read_session(dir: &Path, id: &str) -> Option<String>;
 
 - File `sessions/<id>.jsonl`: header line
   `{id, task, provider_id, model, started_at}`, then one
-  `{ts, kind, text}` per sink op (`chunk`, `status`, `warn`, `ask`),
-  footer `{ended_at, final_status}` on `Status(Done|Failed)` or drop.
+  `{ts, kind, text}` per sink op (`chunk`, `status`, `warn`, `ask`,
+  `review` verdicts journaled under `ask`), footer
+  `{ended_at, final_status}` on `Status(Done|Failed)`.
 - `<id>` = `chrono`-free timestamp+nanos string (no new dep —
   `YYYYMMDDHHMMSS-nanos`); collision-immune via nanos.
 - Wrap point: `run_session_parts` — `MemorySink` tees into the real
   sink (`ConsoleSink` or `BarUiSink`).
 - Dir 0700 / files 0600. GC keeps newest 50 on session open.
-- CLI: `oxdive sessions list` (last 20: id/task/status/start) +
-  `oxdive sessions show <id>` (full transcript).
+- CLI: `oxdive sessions list` (last 20: id/provider/status/task) +
+  `oxdive sessions show <id>` (transcript, kind-prefixed lines).
 
 ## Acceptance criteria
 
