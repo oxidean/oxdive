@@ -4,16 +4,15 @@ Target providers: **OpenAI** (Responses/chat-completions + computer tool), **Dev
 
 ## Interface shape
 
-```go
-type Provider interface {
-    StartSession(ctx, SessionSpec) (Session, error)
+```rust
+trait Provider {
+    fn start(&self, spec: &SessionSpec) -> Result<Box<dyn Session>, Error>;
 }
-type Session interface {
-    Prompt(ctx, []ContentBlock) error      // steering = just another prompt mid-run
-    Events() <-chan Event                  // chunks, tool/action requests, permission asks, status
-    RespondPermission(id string, allow bool) error
-    Cancel(ctx) error
-    Close() error
+trait Session {
+    async fn prompt(&mut self, p: Prompt) -> Result<(), Error>; // steering = another prompt mid-run
+    async fn take_events(&mut self) -> Vec<Event>;              // chunks, action batches, asks, status
+    async fn steer(&mut self, p: Prompt) -> Result<(), Error>;
+    async fn cancel(&mut self) -> Result<(), Error>;
 }
 ```
 
@@ -24,7 +23,7 @@ type Session interface {
 Agent Client Protocol: JSON-RPC 2.0 over stdio, agent spawned as subprocess. Client surface: `initialize`, `authenticate`, `session/new` (accepts `mcpServers`!), `session/prompt`, `session/cancel`, `session/set_mode`. Agent→client: `session/update` streams (chunks, tool calls, plan), `session/request_permission`, `fs/*`, `terminal/*` reverse requests.
 
 - **Registry:** `zed: acp registry` — Devin, Hermes (`hermes acp`), `codex-acp`, `claude-agent-acp`, `gemini --acp`, `copilot --acp`, OpenCode, Goose, more. One adapter = the whole registry.
-- **Go SDKs:** `caelis-labs/acp-go-sdk` (v1 wire, `stdio.StartClient` spawns the subprocess — best fit); `coder/acp-go-sdk` (most mature, more plumbing); `mukulmantosh/acp-go` (minimal). Pin to **v1 wire** — v2 unstable.
+- **Rust SDK:** official `agent-client-protocol` crate (zed-industries, already a declared dep for WI-0008) — typed ACP v1 wire over stdio. Pin to **v1 wire** — v2 unstable.
 - **`devin acp`:** local process, cloud brain — auth via `WINDSURF_API_KEY`/`devin auth login`, flags `--agent-type`, `--model`.
 - **`hermes acp`:** NousResearch/hermes-agent `acp_adapter/`; honors `mcpServers` from `session/new`.
 - **Key move:** ship OxDive's computer tools as an **MCP server** → pass via `mcpServers` in `session/new` → any ACP agent gains click/type/screenshot without custom glue. This is the delegated-agent path.
@@ -35,7 +34,7 @@ Built-in agent loop: observe (screenshot + AX) → chat completions with `tools[
 
 - Tool-call quality varies per model → capability probe at session start; fall back to screenshot+coordinate-prompt mode for non-tool models.
 - **Variants:** (a) chat-completions tools loop (baseline); (b) OpenAI Responses API `computer` tool (`{type:"computer", environment:"windows|mac|linux"}` → `computer_call` items with batched `actions[]` — we execute, return screenshots); (c) Anthropic `computer_toolset_20260801` (17 member tools, `tool_use`/`tool_result` blocks).
-- Go SDKs: `openai/openai-go` (official), `sashabaranov/go-openai` (community).
+- Rust: raw `reqwest` — no client SDK (compat-transport ADR: the wire is ~30 lines of serde; SDKs add drift without paying for themselves). `async-openai` exists if we ever want typed Responses-API models.
 
 ### 3. GUI-model adapter (local speed path)
 

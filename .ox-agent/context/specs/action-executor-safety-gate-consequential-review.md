@@ -44,7 +44,9 @@ Decisions of record: `safety-gate-placement`, `approval-model`,
   `process(records, gate) -> GateOutcome { executed: Vec<ExecRecord>,
   review: Vec<ReviewRequest>, approved_tail: ActionBatch }`.
   `approved_tail` = held actions the gate now allows — the loop
-  resubmits it to `Executor::run_batch`.
+  dispatches it to `Executor::run_approved` (WI-0006 correction:
+  resubmitting through `run_batch` re-splits on `consequential`,
+  re-holding the same actions in an infinite review loop).
 - Injection hook: `InjectionSignal { kind, excerpt }` +
   `flag_suspicious(&str) -> Option<InjectionSignal>` — small pattern
   list ("ignore previous instructions", tool-call-shaped strings, etc.).

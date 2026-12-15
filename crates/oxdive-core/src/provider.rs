@@ -29,6 +29,25 @@ pub struct Prompt {
     pub text: String,
     /// Current observation, when the loop pushes perception.
     pub observation: Option<Observation>,
+    /// Results of the most recently executed batch — the loop fills
+    /// this after the gate settles (`context/decisions/results-channel.md`).
+    /// `None` = no pending results.
+    pub results: Option<Vec<TurnResult>>,
+}
+
+/// One executed action's result, reported back to the provider. The
+/// name stays transport-neutral — adapters map it to `role:"tool"`
+/// messages, ACP follow-up text, or ignore it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TurnResult {
+    /// Provider's call identifier (chat-completions `tool_call_id`).
+    pub call_id: String,
+    /// Whether the action performed.
+    pub ok: bool,
+    /// Error detail when `ok` is false.
+    pub error: Option<String>,
+    /// Short human-readable summary the provider can inline.
+    pub summary: String,
 }
 
 /// Session lifecycle state surfaced to the UI.

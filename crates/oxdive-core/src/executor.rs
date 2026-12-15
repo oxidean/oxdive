@@ -65,6 +65,12 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
         Self { computer, overlay }
     }
 
+    /// Borrow the substrate — the session loop needs `observe()` between
+    /// batches (`session-loop-ownership` ADR).
+    pub fn computer(&self) -> &C {
+        &self.computer
+    }
+
     /// Run a batch preserving emission order. Contiguous substrate-bound
     /// actions accumulate into one `act` call; the segment is flushed
     /// before the next overlay/control op, so temporal order matches
@@ -80,7 +86,18 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
             .iter()
             .position(|a| a.consequential())
             .unwrap_or(batch.actions.len());
+        self.run_inner(batch, stop).await
+    }
 
+    /// Run a batch the gate already vetted — no consequential split.
+    /// The session loop calls this for `GateOutcome.approved_tail` and
+    /// user-approved resubmissions; feeding them back through
+    /// [`run_batch`](Self::run_batch) would re-hold them forever.
+    pub async fn run_approved(&self, batch: &ActionBatch) -> Vec<ExecRecord> {
+        self.run_inner(batch, batch.actions.len()).await
+    }
+
+    async fn run_inner(&self, batch: &ActionBatch, stop: usize) -> Vec<ExecRecord> {
         let mut slots: Vec<Option<ExecRecord>> = (0..batch.actions.len()).map(|_| None).collect();
         for (off, a) in batch.actions[stop..].iter().enumerate() {
             slots[stop + off] = Some(ExecRecord::NeedsReview {

@@ -3,9 +3,7 @@
 
 /// OpenAI-compatible tool loop — Ollama, Ninfer, LiteLLM, vLLM, OpenAI.
 /// WI-0006.
-pub mod compat {
-    // WI-0006 lands the implementation.
-}
+pub mod compat;
 
 /// ACP adapter — `devin acp`, `hermes acp`, codex, claude, gemini via the
 /// agent-client-protocol SDK + rmcp bridge. WI-0008.
