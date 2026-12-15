@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T21:21:43Z"
+generated_at: "2026-12-15T21:40:34Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -227,8 +227,8 @@ files:
         - crates/oxdive/Cargo.toml
         - .github/workflows/ci.yml
     - path: context/specs/devin-cloud-delegated-sessions.md
-      sha256: 6270edde6a7824e6ee60cc85a0a0628ad990916c17a50a957e7dd5a3eb38cd29
-      bytes: 5826
+      sha256: f9e030c7dfbb1638b2abf15f0281ee954fe703f1c22081b50d904182280b2676
+      bytes: 5948
       kind: spec
       covers:
         - crates/oxdive/src/provider/devin_cloud.rs
@@ -276,6 +276,19 @@ files:
         - crates/oxdive/src/main.rs
         - crates/oxdive/Cargo.toml
         - Cargo.toml
+    - path: context/specs/session-memory-custom-instructions-steering-poli.md
+      sha256: 10aecf1b0cd2e6ea4dcd070b35837def2c08f675931c4bc7d195125f5cb70027
+      bytes: 5003
+      kind: spec
+      covers:
+        - crates/oxdive/src/session.rs
+        - crates/oxdive/src/session_input.rs
+        - crates/oxdive/src/memory.rs
+        - crates/oxdive/src/instructions.rs
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/src/ui/bar/shell.rs
+        - crates/oxdive/src/provider/compat/mod.rs
+        - crates/oxdive/src/provider/devin_cloud.rs
     - path: context/standards/tech-stack.md
       sha256: 76e595c98f494c953a80e31610b58c3bcfdcd4d259a8e18a04f53b72e8bf45c2
       bytes: 4854
