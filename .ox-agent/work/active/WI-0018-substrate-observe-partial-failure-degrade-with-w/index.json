@@ -2,8 +2,9 @@
   "schema_version": 1,
   "id": "WI-0018",
   "title": "substrate: observe partial-failure degrade with warn",
-  "state": "intake",
+  "state": "implementing",
   "profile": "normal",
-  "current_stage": "intake",
-  "created_at": "2026-12-16T11:18:50Z"
+  "current_stage": "implementation",
+  "created_at": "2026-12-16T11:18:50Z",
+  "updated_at": "2026-12-16T13:15:39Z"
 }
