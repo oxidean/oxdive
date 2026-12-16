@@ -365,6 +365,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     }
                     Some(Event::Status(s)) => self.ui.status(s),
                     Some(Event::Done { summary }) => {
+                        self.flush_terminal(TurnAcc::default());
                         self.ui.chunk(&summary);
                         self.ui.status(SessionStatus::Done);
                         return Ok(SessionStatus::Done);
@@ -614,6 +615,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 }
             }
             if let Some(s) = done {
+                self.flush_terminal(acc);
                 self.ui.chunk(&s);
                 self.ui.status(SessionStatus::Done);
                 return Some(SessionStatus::Done);
@@ -640,6 +642,24 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 }
             }
             return None;
+        }
+    }
+
+    /// Terminal result visibility (`terminal-result-visibility` ADR):
+    /// fold the batch's acc into `pending_results`, drain them to the
+    /// user via `ui.chunk` — rows + perception-payload count notes —
+    /// before the caller prints the done summary + status. No
+    /// provider prompt post-Done (no next turn exists to consume it).
+    fn flush_terminal(&mut self, acc: TurnAcc) {
+        if !acc.parts.is_empty() {
+            self.pending_results.push(acc.into_result());
+        }
+        for r in self.pending_results.drain(..) {
+            self.ui.chunk(&r.summary);
+            if !r.data.is_empty() {
+                self.ui
+                    .chunk(&format!("{} perception result(s) returned", r.data.len()));
+            }
         }
     }
 
@@ -1078,6 +1098,85 @@ mod tests {
             "answer must ride the TurnResult, got {:?}",
             result_summaries(&j)
         );
+    }
+
+    #[tokio::test]
+    async fn terminal_batch_results_reach_user_before_done() {
+        // WI-0029: actuations + Done in ONE batch — the outcome rows
+        // must surface to the user before the terminal status; today
+        // acc is dropped silently at the `done` early return.
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (sess, _) = ScriptedSession::new(vec![vec![batch(vec![
+            click(10, 10, false),
+            Action::Done {
+                summary: "task complete".into(),
+            },
+        ])]]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput::default(),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        let status = lo.run("do it").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        let chunks = uj.chunks.lock().unwrap().clone();
+        let row_pos = chunks.iter().position(|c| c.contains("#0: ok"));
+        let done_pos = chunks.iter().position(|c| c.contains("task complete"));
+        assert!(row_pos.is_some(), "click outcome row dropped: {chunks:?}");
+        assert!(done_pos.is_some());
+        assert!(
+            row_pos.unwrap() < done_pos.unwrap(),
+            "rows must precede the done summary: {chunks:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn event_done_flushes_pending_results() {
+        // AC2+AC4: pending TurnResults drain to the user on the
+        // provider-level Done path, including a data count note.
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (sess, _) = ScriptedSession::new(vec![vec![Event::Done {
+            summary: "task complete".into(),
+        }]]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput::default(),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        // Seed an undelivered result + payload, then the Done arrives.
+        lo.pending_results.push(TurnResult {
+            call_id: "c1".into(),
+            ok: true,
+            error: None,
+            summary: "#0: ok".into(),
+            data: vec![oxdive_core::computer::OutcomeData::Text("t".into())],
+        });
+        let status = lo.run("x").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        let chunks = uj.chunks.lock().unwrap().clone();
+        assert!(
+            chunks.iter().any(|c| c.contains("#0: ok")),
+            "pending result must flush: {chunks:?}"
+        );
+        assert!(
+            chunks.iter().any(|c| c.contains("perception result")),
+            "payload count note expected: {chunks:?}"
+        );
+        assert!(chunks.iter().any(|c| c.contains("task complete")));
     }
 
     #[tokio::test]
