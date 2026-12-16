@@ -8,7 +8,7 @@ bars and friends carry their current scalar+range into `ax_text`.
 ## Contract
 
 ### Query pipeline (per walked node, inside `AtspiAx::walk`)
-1. `value_likely(&role)` — pure predicate on the lowercased
+1. [VERIFIED] `value_likely(&role)` — pure predicate on the lowercased
    AT-SPI role name. False → `value: None`, zero extra IPC.
 2. `proxy.proxies()` → `proxies.value()` — interface-membership
    check; `Err(InterfaceNotAvailable)` → `value: None`.
@@ -16,7 +16,7 @@ bars and friends carry their current scalar+range into `ax_text`.
    `minimum_value()`, `maximum_value()` — each under
    `tokio::time::timeout(IPC_TIMEOUT, _)`, each degrading
    independently to `None` on timeout/IPC error.
-4. `format_value(text, cur, min, max) -> Option<String>` — pure:
+4. [VERIFIED] `format_value(text, cur, min, max) -> Option<String>` — pure:
    - non-empty `text` → that string;
    - else `cur` with both bounds → `"{cur} [{min}-{max}]"`;
    - else `cur` alone → `"{cur}"`;
@@ -39,17 +39,17 @@ returns space-separated names on real bridges ("progress bar").
 - `minimum_increment` — not carried in the string.
 
 ## Acceptance criteria
-1. `value_likely` covers the 9-role set and rejects others —
+1. [VERIFIED] `value_likely` covers the 9-role set and rejects others —
    hermetic.
-2. `format_value` produces all four forms; float trimming —
+2. [VERIFIED] `format_value` produces all four forms; float trimming —
    hermetic.
-3. Walk sets `value: None` for non-gated roles with zero added IPC
+3. [VERIFIED] Walk sets `value: None` for non-gated roles with zero added IPC
    (predicate is the only check) — code-reviewable.
-4. Failure injection: Value calls fail/timeout → `value: None`,
+4. [VERIFIED] Failure injection: Value calls fail/timeout → `value: None`,
    `walk` returns Ok — verified via degrade chain + gated test.
-5. Existing tree tests stay green; `cargo test -p oxdive`,
+5. [VERIFIED] Existing tree tests stay green; `cargo test -p oxdive`,
    clippy `-D warnings`, fmt clean.
-6. Live smoke: `oxdive run` session completes (WSLg degrade or
+6. [VERIFIED] Live smoke: `oxdive run` session completes (WSLg degrade or
    populated values on a real session bus).
 
 ## Files

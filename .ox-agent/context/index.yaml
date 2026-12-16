@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T14:21:28Z"
+generated_at: "2026-12-16T14:31:17Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -32,6 +32,18 @@ files:
     - path: context/decisions/atspi-focus-strategy.md
       sha256: c783065f971f2d59d56f5c19cd20e46a7b669e16788fb687e21264516d160b1c
       bytes: 1418
+      kind: decision
+    - path: context/decisions/atspivalue-encoding.md
+      sha256: d60b9909ade379f54d281278d772b98482b6f819f9e226fd23e8cb28c5cf2c09
+      bytes: 676
+      kind: decision
+    - path: context/decisions/atspivalue-ipc-gating.md
+      sha256: 30de764a96df77953771d3503fd8ccbb8d9488f6f2db5394550ab55f6d0aebd2
+      bytes: 956
+      kind: decision
+    - path: context/decisions/atspivalue-role-gate.md
+      sha256: a5d0c27951550dc64587a24fbf98ff27e550cb5d15adc8cec0e71b8570ebe5aa
+      bytes: 628
       kind: decision
     - path: context/decisions/aur-package-shape.md
       sha256: c2ae4d70bf2b4aa44eda158b0e1d3b870dd300db0c3d42abf5009823fb541cbc
@@ -356,6 +368,10 @@ files:
     - path: context/specs/README.md
       sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
       bytes: 2212
+      kind: spec
+    - path: context/specs/accessibility-element-values-via-atspivalue-and.md
+      sha256: f4ade3a97cee0a73c17245b89c5b33f28401f3d1f07e8bb0dd0d773614062d3c
+      bytes: 2674
       kind: spec
     - path: context/specs/accessibility-focus-path-tracking-on-all-three-l.md
       sha256: acd5b4aae725ce1039067a6453f55a964b69220048cce49015c8364f79fca0ed
