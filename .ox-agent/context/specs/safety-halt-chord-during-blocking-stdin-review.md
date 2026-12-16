@@ -29,16 +29,16 @@
   changes (bar benefits via the same wrapper for free).
 
 ## Acceptance criteria
-1. A parked review + `Chord(1)` ⇒ session returns `Done` —
+1. [VERIFIED] A parked review + `Chord(1)` ⇒ session returns `Done` —
    hermetic (test UiSink parks review forever; drive Chord(1) via
    the injected `input_events` channel, same as :968 tests).
-2. Non-halt events arriving mid-review replay afterwards (Activity
+2. [VERIFIED] Non-halt events arriving mid-review replay afterwards (Activity
    stashes; post-review select still observes it) — hermetic.
-3. `Err(ReviewHalt)` runs the real halt body: `gate.halted()` is
+3. [VERIFIED] `Err(ReviewHalt)` runs the real halt body: `gate.halted()` is
    observable post-run — hermetic via test.
-4. Console read is spawn_blocking (code-reviewable; no pty test).
-5. `ask` wraps identically — `ui.ask` callers get `Err` on chord.
-6. Full gates: `cargo test`, clippy `-D warnings`, fmt, deny.
+4. [VERIFIED] Console read is spawn_blocking (code-reviewable; no pty test).
+5. [VERIFIED] `ask` wraps identically — `ui.ask` callers get `Err` on chord.
+6. [VERIFIED] Full gates: `cargo test`, clippy `-D warnings`, fmt, deny.
 
 ## Files
 - `crates/oxdive/src/session.rs` — stash, method, helpers, call-site

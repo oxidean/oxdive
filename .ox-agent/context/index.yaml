@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T14:45:53Z"
+generated_at: "2026-12-16T15:03:59Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -184,6 +184,10 @@ files:
     - path: context/decisions/guide-null-input.md
       sha256: d08e6ee45809e218563ff093a2806df690572f911d5f019de141b4b92586f651
       bytes: 972
+      kind: decision
+    - path: context/decisions/halt-during-review.md
+      sha256: 8077390626f1e2768856b73d1f0323d010dad759d2c4a4fbf92b25f1aea996e1
+      bytes: 858
       kind: decision
     - path: context/decisions/jsonprompt-schema-enumeration.md
       sha256: 79623b40880b8c254f416a991fa8017f35f789fa6e7b40e21e2e776e922c3043
@@ -522,6 +526,10 @@ files:
     - path: context/specs/perception-screenshot-and-cursor-position-return.md
       sha256: 33a1e0beddb9cf7735c44343f4abaa6d987bea5b7093d0b4bafbe61849a97b9a
       bytes: 3491
+      kind: spec
+    - path: context/specs/safety-halt-chord-during-blocking-stdin-review.md
+      sha256: d2ab69e612e09a24a9fff418b4381a1d1c6bfcd86841ac6f426fab999111004c
+      bytes: 2204
       kind: spec
     - path: context/specs/safety-real-focused-app-identity-for-grants.md
       sha256: 0e7a43e3c60d5829f936a3680b0d7ded7a6aa12fe9f63155bae1f9f52c3e1365
