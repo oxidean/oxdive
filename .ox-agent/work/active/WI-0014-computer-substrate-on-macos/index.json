@@ -2,9 +2,9 @@
   "schema_version": 1,
   "id": "WI-0014",
   "title": "Computer substrate on macOS",
-  "state": "verifying",
+  "state": "shipping",
   "profile": "normal",
-  "current_stage": "verification",
+  "current_stage": "shipping",
   "created_at": "2026-12-15T15:22:14Z",
-  "updated_at": "2026-12-16T01:52:46Z"
+  "updated_at": "2026-12-16T02:07:40Z"
 }
