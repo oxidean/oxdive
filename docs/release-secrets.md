@@ -13,7 +13,7 @@ Actions** and the corresponding step lights up on the next tag — no code chang
 | `APPLE_TEAM_ID` | notary submission scoping | developer.apple.com → Membership → Team ID | — |
 | `WINDOWS_CERT_PFX` | Authenticode `signtool` on `oxdive.exe` | OV/EV cert → export .pfx → base64 | unsigned exe; SmartScreen "More info → Run anyway" |
 | `WINDOWS_CERT_PASSWORD` | pfx password | chosen at export | — |
-| `AUR_KEY` | publish `oxdive-bin` PKGBUILD to AUR | AUR account (aur.archlinux.org) → register a dedicated SSH *public* key → private key (no passphrase) into this secret | PKGBUILD+.SRCINFO shipped as release assets for manual `git push` to `ssh://aur@aur.archlinux.org/oxdive-bin.git` |
+| ~~`AUR_KEY`~~ (deferred) | ~~publish PKGBUILDs to AUR~~ | not wired — PKGBUILD+.SRCINFO ship as release assets for manual `git push` to `ssh://aur@aur.archlinux.org/{oxdive-bin,oxdive}.git` | n/a — manual push is the only path |
 | `GPG_PRIVATE_KEY` (optional) | `checksums.txt.asc` detached signature | `gpg --export-secret-keys -a <keyid>` | checksums unsigned |
 
 ## Notes
@@ -24,7 +24,8 @@ Actions** and the corresponding step lights up on the next tag — no code chang
   the account exists — the PFX branch works today.
 - **MSIX** stays excluded while unsigned — it refuses to install without a
   trusted signature.
-- The AUR package is `oxdive-bin` (binary repackage). A source-build `oxdive`
-  PKGBUILD is a documented backlog item.
-- First release: after PR #1 merges, tag `v0.1.0` on the merge commit —
-  `version-check` fails the pipeline if `Cargo.toml` disagrees.
+- Two PKGBUILDs ship as release assets: `PKGBUILD` (`oxdive-bin`, binary
+  repackage) and `oxdive-PKGBUILD` (source build). AUR publish is deferred —
+  both are pushed manually when an AUR account exists.
+- First release: tag `v0.1.0` on `main` — `version-check` fails the pipeline
+  if `Cargo.toml` disagrees (currently `0.1.0`, in sync).

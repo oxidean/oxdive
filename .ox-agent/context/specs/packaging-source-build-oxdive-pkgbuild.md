@@ -14,7 +14,8 @@
   same sed-render + .SRCINFO pattern as the -bin generator.
 - release.yml: download tag tarball → sha → render dist/aur-src →
   release asset + `oxdive.git` AUR push (AUR_KEY gate, init-fallback
-  clone pattern identical to -bin).
+  clone pattern identical to -bin). **Amended 2026-12-16 (Jesse): AUR
+  push deferred — asset upload only, no publish step.**
 - ci.yml pkg-smoke: render + grep src PKGBUILD fields; shellcheck the
   new script if it runs shellcheck on gen scripts today.
 
