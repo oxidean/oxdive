@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T01:52:15Z"
+generated_at: "2026-12-16T02:45:01Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -286,6 +286,10 @@ files:
         - crates/oxdive/src/computer/**
         - crates/oxdive/Cargo.toml
         - .github/workflows/ci.yml
+    - path: context/specs/computer-substrate-on-macos.md
+      sha256: cb28e88541a1920a2eb97d5ccf75cbe9b2d15b9c43e29b6032d645502072deb5
+      bytes: 3996
+      kind: spec
     - path: context/specs/computer-substrate-on-windows.md
       sha256: 198d3afff26a76767dd516a538fc172cdfdee4b051a3c0a9228ce9c628764067
       bytes: 7135

@@ -108,7 +108,7 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 | WI-11 | Second OS substrate (Windows) — **shipped** (WI-0011) | WI-2 | `xcap` DXGI/WGC + `enigo` SendInput + `uiautomation`; verified via cargo-xwin + live host probe; `check-windows-native` CI leg |
 | WI-12 | Voice pipeline — **shipped** (WI-0012) | WI-6 | `cpal` + provider STT/audio vs local whisper; barge-in |
 | WI-13 | GUI-model adapter (UI-TARS-2 et al.) — **shipped** (WI-0013) | WI-6 | local-speed path |
-| WI-14 | Third OS substrate (macOS) | WI-11 | `xcap`/`scap` SCK + `enigo` CGEvent + `xa11y-macos`; needs Mac access or CI runner; least-tested leg → spike first |
+| WI-14 | Third OS substrate (macOS) — **shipped** (WI-0014) | WI-11 | `xcap`/`scap` SCK + `enigo` CGEvent + `xa11y-macos`; needs Mac access or CI runner; least-tested leg → spike first |
 | WI-15 | Packaging/signing/notarize + permission onboarding UX | per-OS WI | `cargo-dist` installers + `nfpm` deb/rpm/**archlinux** + **PKGBUILD→AUR**, signing, notarize, TCC walkthrough |
 
 Sequencing: WI-1 → WI-2 → {WI-3, WI-4, WI-5} → WI-6 = **vertical slice on one OS**: hotkey → bar → prompt → model loop → cursor acts. Everything after is additive breadth.
