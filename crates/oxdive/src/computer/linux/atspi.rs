@@ -190,12 +190,9 @@ fn value_likely(role: &str) -> bool {
 /// degrading; total failure yields `None` — never fails `walk`.
 async fn node_value(proxy: &atspi::proxy::accessible::AccessibleProxy<'_>) -> Option<String> {
     use atspi::proxy::proxy_ext::ProxyExt;
-    let vp = tokio::time::timeout(IPC_TIMEOUT, proxy.proxies())
+    let vp = tokio::time::timeout(IPC_TIMEOUT, async { proxy.proxies().await?.value().await })
         .await
         .ok()?
-        .ok()?
-        .value()
-        .await
         .ok()?;
     let text = tokio::time::timeout(IPC_TIMEOUT, vp.text())
         .await
@@ -229,18 +226,21 @@ fn format_value(
     if let Some(t) = text.filter(|t| !t.is_empty()) {
         return Some(t);
     }
-    let cur = cur?;
-    Some(match (min, max) {
-        (Some(min), Some(max)) => {
-            format!("{} [{}-{}]", trim_f(cur), trim_f(min), trim_f(max))
-        }
-        _ => trim_f(cur),
-    })
+    let cur = cur.filter(|v| v.is_finite())?;
+    Some(
+        match (min.filter(|v| v.is_finite()), max.filter(|v| v.is_finite())) {
+            (Some(min), Some(max)) => {
+                format!("{} [{}-{}]", trim_f(cur), trim_f(min), trim_f(max))
+            }
+            _ => trim_f(cur),
+        },
+    )
 }
 
 fn trim_f(v: f64) -> String {
     if v.fract() == 0.0 {
-        format!("{v:.0}")
+        // -0.0 renders "0" — no meaningful negative zero here.
+        format!("{:.0}", v + 0.0)
     } else {
         v.to_string()
     }
@@ -565,5 +565,19 @@ mod tests {
         );
         assert_eq!(format_value(None, None, Some(0.0), Some(1.0)), None);
         assert_eq!(format_value(None, None, None, None), None);
+        // Non-finite inputs degrade rather than render "NaN"/"inf";
+        // -0.0 normalizes to "0".
+        assert_eq!(
+            format_value(None, Some(f64::NAN), Some(0.0), Some(1.0)),
+            None
+        );
+        assert_eq!(
+            format_value(None, Some(3.0), Some(0.0), Some(f64::INFINITY)),
+            Some("3".to_string())
+        );
+        assert_eq!(
+            format_value(None, Some(-0.0), None, None),
+            Some("0".to_string())
+        );
     }
 }

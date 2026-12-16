@@ -29,7 +29,9 @@ bars and friends carry their current scalar+range into `ax_text`.
 ### Role gate set
 `slider`, `progress-bar`, `spin-button`, `scroll-bar`, `level-bar`,
 `entry`, `password-text`, `combo-box`, `rating`
-(`atspivalue-role-gate` ADR).
+(`atspivalue-role-gate` ADR). Role names are matched
+case-insensitively with `-` normalized to ` ` — `get_role_name`
+returns space-separated names on real bridges ("progress bar").
 
 ## Non-goals
 - Text iface (full editable content) — different surface.
