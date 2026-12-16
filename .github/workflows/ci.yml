@@ -82,6 +82,20 @@ jobs:
       - name: cargo test workspace
         run: cargo test --workspace
 
-  # aarch64-apple-darwin cannot resolve from Linux without an SDK
-  # (osxcross) — deferred to WI-0014's real macOS runner. See
-  # .ox-agent/context/decisions/ci-and-lint.md.
+  # WI-0014: real macOS runner — xa11y-macos compiles an ObjC shim and
+  # gpui links Metal/AppKit, so the workspace only compiles on a true
+  # macOS toolchain. TCC grants are unobtainable under SIP, so
+  # OXDIVE_TEST_DISPLAY runs assert the caps-false degrade path.
+  check-macos-native:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo check workspace
+        run: cargo check --workspace
+      - name: cargo clippy
+        run: cargo clippy --workspace -- -D warnings
+      - name: cargo test workspace
+        run: cargo test --workspace
+      - name: gated substrate tests (TCC-degrade asserts)
+        run: OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive -- --ignored --test-threads 1

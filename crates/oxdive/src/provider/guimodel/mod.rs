@@ -65,12 +65,12 @@ impl GuiModelCfg {
                 .map(|v| v as u32)
                 .unwrap_or(d)
         };
-        if let Some(t) = ex.get("gui_model.template").and_then(|v| v.as_str()) {
-            if t != "doubao" {
-                return Err(Error::Unsupported(format!(
-                    "gui_model.template {t:?} — only \"doubao\" is implemented"
-                )));
-            }
+        if let Some(t) = ex.get("gui_model.template").and_then(|v| v.as_str())
+            && t != "doubao"
+        {
+            return Err(Error::Unsupported(format!(
+                "gui_model.template {t:?} — only \"doubao\" is implemented"
+            )));
         }
         Ok(Self {
             model: cfg.model.clone().unwrap_or_else(|| "ui-tars-1.5-7b".into()),
@@ -203,13 +203,12 @@ fn user_turn(p: &Prompt, cfg: &GuiModelCfg, first: bool) -> (ChatMessage, f64) {
         }
     }
     let mut scale = 1.0;
-    if let Some(o) = &p.observation {
-        if let Some(f) = &o.frame {
-            if let Some((url, sent_w)) = frame_part(f, cfg.image_max_w) {
-                scale = dsl::scale_for(sent_w, display_w(o).max(sent_w));
-                parts.push(Part::image(url));
-            }
-        }
+    if let Some(o) = &p.observation
+        && let Some(f) = &o.frame
+        && let Some((url, sent_w)) = frame_part(f, cfg.image_max_w)
+    {
+        scale = dsl::scale_for(sent_w, display_w(o).max(sent_w));
+        parts.push(Part::image(url));
     }
     if !text.is_empty() {
         parts.insert(0, Part::text(text.trim_end().to_string()));

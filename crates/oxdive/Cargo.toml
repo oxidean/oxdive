@@ -53,6 +53,13 @@ ashpd = { version = "0.13", default-features = false, features = [
 ] }
 wl-cast = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+xa11y = "0.16"
+core-graphics = "0.25"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+
 [target.'cfg(windows)'.dependencies]
 uiautomation = "0.26"
 windows-sys = { version = "0.60", features = [

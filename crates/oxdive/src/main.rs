@@ -9,6 +9,8 @@ mod computer;
 type HostComputer = computer::LinuxComputer;
 #[cfg(windows)]
 type HostComputer = computer::WindowsComputer;
+#[cfg(target_os = "macos")]
+type HostComputer = computer::MacComputer;
 mod instructions;
 mod mcp;
 mod memory;
@@ -45,17 +47,11 @@ fn main() {
             // thread, feed UiOps through BarUiSink, resolve a parked
             // review, assert BarState. The display-gated test drives
             // this (overlay-probe precedent: GPUI needs thread 0).
-            #[cfg(not(target_os = "macos"))]
             {
                 if let Err(e) = bar_probe() {
                     eprintln!("bar-probe failed: {e}");
                     std::process::exit(1);
                 }
-            }
-            #[cfg(target_os = "macos")]
-            {
-                eprintln!("bar-probe: linux only");
-                std::process::exit(2);
             }
         }
         Some("overlay-probe") => {
@@ -63,17 +59,11 @@ fn main() {
             // feed it ops, then quit. The display-gated test drives this
             // (GPUI's Linux app must run on thread 0 — inside `cargo
             // test` window creation on a test thread crashes natively).
-            #[cfg(not(target_os = "macos"))]
             {
                 if let Err(e) = overlay_probe() {
                     eprintln!("overlay-probe failed: {e}");
                     std::process::exit(1);
                 }
-            }
-            #[cfg(target_os = "macos")]
-            {
-                eprintln!("overlay-probe: linux only");
-                std::process::exit(2);
             }
         }
         Some("sessions") => {
@@ -82,24 +72,19 @@ fn main() {
         _ => {
             // OXDIVE_PROBE=1 — print the detected substrate capabilities and
             // exit. Manual debugging aid.
-            #[cfg(not(target_os = "macos"))]
             if std::env::var_os("OXDIVE_PROBE").is_some() {
                 use oxdive_core::computer::Computer;
                 let c = HostComputer::detect();
                 eprintln!("caps: {:?}", c.capabilities());
+                #[cfg(target_os = "macos")]
+                eprintln!("grants: {:?}", c.probe());
                 eprintln!("pointer: {:?}", c.pointer_pos());
                 eprintln!("input-events leg: {}", c.input_events().is_some());
                 return;
             }
             // Bare launch = the floating bar shell (WI-0004).
-            #[cfg(not(target_os = "macos"))]
             if let Err(e) = cmd_bar() {
                 eprintln!("bar failed: {e}");
-                std::process::exit(1);
-            }
-            #[cfg(target_os = "macos")]
-            {
-                eprintln!("bar:false — Linux-only until WI-0011/0014 land");
                 std::process::exit(1);
             }
         }
@@ -118,11 +103,15 @@ fn session_overlay_backend() -> Option<ui::overlay::window::OverlayBackend> {
     Some(ui::overlay::window::OverlayBackend::WinPopup)
 }
 
+#[cfg(target_os = "macos")]
+fn session_overlay_backend() -> Option<ui::overlay::window::OverlayBackend> {
+    Some(ui::overlay::window::OverlayBackend::MacPopup)
+}
+
 /// `oxdive` (no args) — the floating bar shell. One GPUI `App` owns the
 /// bar window and each session's overlay; `QuitMode::Explicit` keeps
 /// the shell alive across hide/summon cycles. Headless → `bar:false`,
 /// non-zero exit (plan S5).
-#[cfg(not(target_os = "macos"))]
 fn cmd_bar() -> oxdive_core::Result<()> {
     let displays = computer::displays().unwrap_or_default();
     let Some(backend) = session_overlay_backend() else {
@@ -170,7 +159,6 @@ fn cmd_bar() -> oxdive_core::Result<()> {
 /// chunk/status/warn + a parked review through `BarUiSink`, resolves
 /// it on the bar entity, asserts the state landed, quits. Exit 0 =
 /// the bar stack works on this display.
-#[cfg(not(target_os = "macos"))]
 fn bar_probe() -> oxdive_core::Result<()> {
     use std::sync::{Arc, Mutex};
     let displays = computer::displays().unwrap_or_default();
@@ -332,7 +320,6 @@ fn cmd_run(args: &[String]) -> oxdive_core::Result<()> {
 /// Session host: a usable display → GPUI overlay windows own the main
 /// thread and the session loop runs on a spawned thread; headless →
 /// `NullOverlay` + the `overlay:false` flag (overlay-availability ADR).
-#[cfg(not(target_os = "macos"))]
 fn run_with_display(cfg: SessionCfg, task: String) -> oxdive_core::Result<()> {
     let displays = computer::displays().unwrap_or_default();
     let backend = session_overlay_backend();
@@ -395,17 +382,9 @@ fn run_with_display(cfg: SessionCfg, task: String) -> oxdive_core::Result<()> {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn run_with_display(_cfg: SessionCfg, _task: String) -> oxdive_core::Result<()> {
-    Err(oxdive_core::Error::Unsupported(
-        "sessions are Linux-only until WI-0011/0014 land the substrate".into(),
-    ))
-}
-
 /// `oxdive overlay-probe` — opens the overlay, feeds annotate/emphasis/
 /// indicator ops, waits 700ms, asserts the scene received them, quits.
 /// Exit 0 = overlay stack works on this display.
-#[cfg(not(target_os = "macos"))]
 fn overlay_probe() -> oxdive_core::Result<()> {
     use std::sync::{Arc, Mutex};
     let displays = computer::displays().unwrap_or_default();
@@ -551,7 +530,6 @@ fn cmd_sessions(rest: &[String]) {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 fn run_session(
     cfg: SessionCfg,
     task: String,
@@ -574,7 +552,6 @@ fn run_session(
 
 /// Session with an injected sink + events receiver — the bar shell's
 /// path (bar owns the input-events leg; the session borrows a proxy).
-#[cfg(not(target_os = "macos"))]
 pub fn run_session_with_sink(
     cfg: SessionCfg,
     task: String,
@@ -585,7 +562,6 @@ pub fn run_session_with_sink(
     run_session_parts(cfg, task, overlay, sink, HostComputer::detect(), input)
 }
 
-#[cfg(not(target_os = "macos"))]
 fn run_session_parts(
     cfg: SessionCfg,
     task: String,

@@ -37,6 +37,10 @@ pub enum OverlayBackend {
     /// WS_EX_TOPMOST popup + exstyle click-through (Windows).
     #[cfg(windows)]
     WinPopup,
+    /// Nonactivating NSPanel at NSPopUpWindowLevel + ignoresMouseEvents
+    /// (macOS — `macos-clickthrough` ADR).
+    #[cfg(target_os = "macos")]
+    MacPopup,
 }
 
 /// Backend choice from the session probe. `None` → no overlay strategy
@@ -185,6 +189,8 @@ fn window_options(d: &DisplayInfo, backend: OverlayBackend) -> WindowOptions {
             OverlayBackend::X11Popup => WindowKind::PopUp,
             #[cfg(windows)]
             OverlayBackend::WinPopup => WindowKind::PopUp,
+            #[cfg(target_os = "macos")]
+            OverlayBackend::MacPopup => WindowKind::PopUp,
         },
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         ..Default::default()
@@ -234,7 +240,26 @@ fn apply_click_through(window: &mut Window, _backend: OverlayBackend) {
 }
 
 #[cfg(target_os = "macos")]
-fn apply_click_through(_window: &mut Window, _backend: OverlayBackend) {}
+fn apply_click_through(window: &mut Window, _backend: OverlayBackend) {
+    // `PlatformWindow::set_input_region` is a trait no-op on macOS —
+    // the real mechanism is `-[NSWindow setIgnoresMouseEvents:]`.
+    // `HasWindowHandle` yields the NSView; climb to its NSWindow
+    // (`macos-clickthrough` ADR).
+    use objc2::msg_send;
+    use raw_window_handle::HasWindowHandle;
+    match window.window_handle().map(|h| h.as_raw()) {
+        Ok(raw_window_handle::RawWindowHandle::AppKit(h)) => unsafe {
+            let view: *mut objc2::runtime::AnyObject = h.ns_view.as_ptr().cast();
+            let nswin: *mut objc2::runtime::AnyObject = msg_send![view, window];
+            if nswin.is_null() {
+                tracing::warn!("overlay: NSView has no window — stays clickable");
+                return;
+            }
+            let _: () = msg_send![nswin, setIgnoresMouseEvents: true];
+        },
+        _ => tracing::warn!("overlay: no AppKit handle — window stays clickable"),
+    }
+}
 
 /// WS_EX_TRANSPARENT + WS_EX_LAYERED + WS_EX_NOACTIVATE → every pointer
 /// event falls through and the window never steals focus.

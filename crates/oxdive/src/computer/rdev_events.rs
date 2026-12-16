@@ -135,6 +135,39 @@ pub(crate) fn act_kind(et: &rdev::EventType) -> Option<ActKind> {
 }
 
 impl RdevInputEvents {
+    /// Explicit-chords constructor — platforms pick their own modifier
+    /// table (macos-chords ADR: Cmd replaces Ctrl on macOS).
+    #[cfg(any(target_os = "macos", test))]
+    pub fn new_with_chords(chords: Vec<Chord>, log: ActuationLog) -> Result<Self> {
+        Ok(Self { chords, log })
+    }
+
+    /// macOS chord table: Cmd+Alt+Space summon (id 0), Esc×2 stop (id 1),
+    /// Cmd+Alt+V voice (id 2) — Cmd avoids the Cmd+Space/Spotlight
+    /// collision a bare-Cmd chord would hit (macos-chords ADR).
+    #[cfg(target_os = "macos")]
+    pub fn new_macos(log: ActuationLog) -> Result<Self> {
+        Self::new_with_chords(macos_chords(), log)
+    }
+
+    /// Input Monitoring probe — attempts a synchronous `CGEventTap`
+    /// creation; `Err` = grant absent (`macos-permissions` ADR). The
+    /// probe tap is dropped immediately; no runloop needed.
+    #[cfg(target_os = "macos")]
+    pub fn macos_tap_available() -> bool {
+        use core_graphics::event::{
+            CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
+        };
+        CGEventTap::new(
+            CGEventTapLocation::HID,
+            CGEventTapPlacement::HeadInsertEventTap,
+            CGEventTapOptions::ListenOnly,
+            vec![CGEventType::KeyDown],
+            |_, _, _| core_graphics::event::CallbackResult::Keep,
+        )
+        .is_ok()
+    }
+
     /// Default chords over the shared `log`: id 0 = Ctrl+Alt+Space
     /// (summon), id 1 = Esc×2 (stop), id 2 = Ctrl+Alt+V (mic).
     pub fn new(log: ActuationLog) -> Result<Self> {
@@ -426,5 +459,65 @@ mod tests {
             classify_event(&press(Key::Space), &mut t, &log),
             Some(InputEvent::Chord(0))
         );
+    }
+}
+
+/// The macOS chord table (`macos-chords` ADR) — Cmd-modifier variants
+/// of the default Ctrl chords, same ids.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn macos_chords() -> Vec<Chord> {
+    vec![
+        Chord {
+            id: 0,
+            trigger: "space".into(),
+            modifiers: vec![Modifier::Meta, Modifier::Alt],
+            count: 1,
+        },
+        Chord {
+            id: 1,
+            trigger: "escape".into(),
+            modifiers: vec![],
+            count: 2,
+        },
+        Chord {
+            id: 2,
+            trigger: "keyv".into(),
+            modifiers: vec![Modifier::Meta, Modifier::Alt],
+            count: 1,
+        },
+    ]
+}
+
+#[cfg(test)]
+mod macos_tests {
+    use super::*;
+    use rdev::{EventType, Key};
+
+    fn ev(k: Key) -> rdev::Event {
+        rdev::Event {
+            time: std::time::SystemTime::now(),
+            name: None,
+            event_type: EventType::KeyPress(k),
+        }
+    }
+
+    #[test]
+    fn macos_chords_use_meta_modifier() {
+        let chords = macos_chords();
+        assert_eq!(chords.len(), 3);
+        // Cmd+Alt+Space fires id 0 through the real tracker.
+        let mut t = ChordTracker::new(chords);
+        assert_eq!(t.feed(&ev(Key::MetaLeft)), None);
+        assert_eq!(t.feed(&ev(Key::Alt)), None);
+        assert_eq!(t.feed(&ev(Key::Space)), Some(0));
+    }
+
+    #[test]
+    fn macos_ctrl_chord_does_not_fire_summon() {
+        // Ctrl+Alt+Space must NOT fire the macOS table — Cmd is required.
+        let mut t = ChordTracker::new(macos_chords());
+        assert_eq!(t.feed(&ev(Key::ControlLeft)), None);
+        assert_eq!(t.feed(&ev(Key::Alt)), None);
+        assert_eq!(t.feed(&ev(Key::Space)), None);
     }
 }

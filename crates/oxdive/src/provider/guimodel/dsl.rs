@@ -71,7 +71,7 @@ fn read_point(raw: &str) -> Result<(f64, f64)> {
 /// Split `key='ctrl c'` style values — last token is the key, the
 /// rest are modifiers (lowercase enforced per doubao contract).
 fn read_hotkey(raw: &str) -> Result<(String, Vec<Modifier>)> {
-    let toks: Vec<&str> = raw.trim().split_whitespace().collect();
+    let toks: Vec<&str> = raw.split_whitespace().collect();
     let Some((key, mods)) = toks.split_last() else {
         return Err(Error::Provider("empty hotkey".into()));
     };

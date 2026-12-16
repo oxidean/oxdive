@@ -75,3 +75,17 @@ Debian/Ubuntu equivalents live in `docs/research/substrate.md`; CI images instal
 - **enigo `set_dpi_awareness()` is mandatory on Windows** — Per-Monitor-V2 or absolute coords DPI-virtualize on scaled displays. Called in `WindowsComputer::detect()`.
 - **Native host smoke**: `wslpath -w` the exe path and run via `powershell.exe` — `OXDIVE_PROBE=1 oxdive.exe` prints caps (verified live: all legs true on Jesse's desktop).
 - `windows-sys` + `uiautomation` are `[target.'cfg(windows)'.dependencies]`; `x11rb`/`xa11y`/`wl-cast`/`atspi` under `cfg(linux)` — keep new OS deps gated the same way or the unused-deps lint fires on the other target.
+
+## Build-environment gotchas — macOS (WI-0014, 2026-12-16)
+
+- **Floor is macOS 14 Sonoma** — ScreenCaptureKit is the only capture path (`CGDisplayCreateImage` died in macOS 26); CI `macos-latest` is 15+.
+- **Three independent TCC grants**: Screen Recording (`core_graphics::access::ScreenCaptureAccess::preflight()` probe), Accessibility (`xa11y` provider-ctor error = untrusted; also gates CGEvent input), Input Monitoring (synchronous `CGEventTap::new` probe). All construction-time, non-prompting (`macos-permissions` ADR).
+- **`CGEventTap::new` needs no runloop to probe** — `Result` is synchronous; rdev's `listen` blocks, so use the core-graphics ctor for probes.
+- **enigo tags CGEvent user-data with `EVENT_MARKER`** — but rdev's `Event` never surfaces it. Suppression stays `ActuationLog` time-window on macOS too.
+- **`PlatformWindow::set_input_region` is a trait no-op on macOS** — click-through is `-[NSWindow setIgnoresMouseEvents:]` via `AppKitWindowHandle`→`NSView`→`window` (`msg_send!`, typed `objc2-app-kit` where it covers the surface).
+- **`WindowKind::PopUp` = NSPanel + NonactivatingPanel + NSPopUpWindowLevel + CanJoinAllSpaces** — proper overlay semantics, joins fullscreen spaces.
+- **Grants bind to code signature** — unsigned dev builds re-prompt every rebuild; sign even dev builds (WI-15 owns signing).
+- **`xa11y-macos` build script compiles `exception_safe.m` ObjC** — macOS toolchain required; no local compile on Linux (CI `check-macos-native` is the only compile host).
+- **`enigo`'s `wayland` feature deps are `cfg(all(unix, not(macos)))`** — declaring `wayland` globally is harmless on macOS (no-op resolution).
+- **`Selector::parse` DSL**: `role[attr*=v]` + ` `/`>` combinators — `computer/xa11y_select.rs` (cfg unix) maps `AxSelector`→string; `Role::from_snake_case` handles role normalization.
+- **CGEventTap probe caveat**: `CGEventTap::new` succeeding requires the tap to be created on a thread with a runloop — our probe runs on whatever thread calls `probe_grants`; construction may legitimately fail headless → caps-false is the honest report.
