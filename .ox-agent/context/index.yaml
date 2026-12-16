@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:25:39Z"
+generated_at: "2026-12-16T15:31:02Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -321,6 +321,10 @@ files:
       sha256: 6731b2efaf363934eb55475368a703438b3ec19ba0511e3db7ec1efa55a92f48
       bytes: 1453
       kind: decision
+    - path: context/decisions/source-build-pkgbuild.md
+      sha256: 276f3d1f6433dd9d533d5533c19771de2220dbdf38b590843d5312a397f38eca
+      bytes: 1115
+      kind: decision
     - path: context/decisions/substrate-testing.md
       sha256: 8180383e31c9671f0e44c9bbceada3ff816639e6ea5be3f6c6526e4c507b43d5
       bytes: 1377
@@ -535,6 +539,10 @@ files:
         - crates/oxdive/src/ui/bar/**
         - docs/release-secrets.md
         - packaging/gen-icons.sh
+    - path: context/specs/packaging-source-build-oxdive-pkgbuild.md
+      sha256: 65f8dbcab381fe6d9ecdfabfedb4f70295505d041a547650baf804ae170b5858
+      bytes: 1399
+      kind: spec
     - path: context/specs/perception-screenshot-and-cursor-position-return.md
       sha256: 33a1e0beddb9cf7735c44343f4abaa6d987bea5b7093d0b4bafbe61849a97b9a
       bytes: 3491
