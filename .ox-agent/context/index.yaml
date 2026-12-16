@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-15T22:44:45Z"
+generated_at: "2026-12-16T01:38:02Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -262,6 +262,22 @@ files:
         - crates/oxdive/src/computer/**
         - crates/oxdive/Cargo.toml
         - .github/workflows/ci.yml
+    - path: context/specs/computer-substrate-on-windows.md
+      sha256: 198d3afff26a76767dd516a538fc172cdfdee4b051a3c0a9228ce9c628764067
+      bytes: 7135
+      kind: spec
+      covers:
+        - crates/oxdive/src/computer/mod.rs
+        - crates/oxdive/src/computer/rdev_events.rs
+        - crates/oxdive/src/computer/linux/x11.rs
+        - crates/oxdive/src/computer/windows/**
+        - crates/oxdive/src/ui/overlay/**
+        - crates/oxdive/src/ui/bar/**
+        - crates/oxdive/src/ui/mod.rs
+        - crates/oxdive/src/voice/**
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/Cargo.toml
+        - .github/workflows/ci.yml
     - path: context/specs/devin-cloud-delegated-sessions.md
       sha256: f9e030c7dfbb1638b2abf15f0281ee954fe703f1c22081b50d904182280b2676
       bytes: 5948
@@ -334,6 +350,6 @@ files:
       bytes: 4466
       kind: spec
     - path: context/standards/tech-stack.md
-      sha256: 76e595c98f494c953a80e31610b58c3bcfdcd4d259a8e18a04f53b72e8bf45c2
-      bytes: 4854
+      sha256: d59db85d59d5298dcf8fe4287f6aa38b3679ca3a91fb8ea866df21bde1201e2b
+      bytes: 6683
       kind: standard
