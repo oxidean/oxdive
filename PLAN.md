@@ -113,6 +113,26 @@ Filed as `WI-0001`…`WI-0015` (same order as below).
 
 Sequencing: WI-1 → WI-2 → {WI-3, WI-4, WI-5} → WI-6 = **vertical slice on one OS**: hotkey → bar → prompt → model loop → cursor acts. Everything after is additive breadth.
 
+### Backlog — post-v0 refinement (filed WI-0017…WI-0029)
+
+Surfaced by the 2026-12-16 live smoke against `ninfer-serve` (qwen3.8-27b, OpenAI-compat, WSLg/X11) plus deferrals recorded during WIs. Evidence: `mode: JsonPrompt` (probe degraded on `tool_choice:"required"` → 400), blind session (xcap `xcb protocol error` on XWayland), review→approve→enigo actuation verified end-to-end (pointer moved to 200,200), bounds validation correctly refused an off-screen target.
+
+| WI | Item | Evidence / rationale |
+|---|---|---|
+| WI-0017 | compat: resilient tool-mode probe | Probe's `tool_choice:"required"` → ninfer 400 (`tool_choice_not_supported`) → false `JsonPrompt` degrade despite working native tools. Retry sans `tool_choice` (or `auto`) on 4xx; surface degradation reason |
+| WI-0018 | substrate: `observe()` partial-failure degrade | `c.frame().await?` propagates — a capture error drops the AX tree too; loop `.ok()` swallows silently. Degrade to `frame:None` + warn line |
+| WI-0019 | perception: `screenshot`/`cursor_position` return real data | Both are `ok:true` no-ops (`enigo_input.rs`); `TurnResult` has no data payload. Model called `screenshot`, got "ok", saw nothing |
+| WI-0020 | compat: JsonPrompt schema communication + done ergonomics | Addendum references the tool schema but `tools:None` is sent — model hallucinated `mouse_move`/`dx/dy` → `Action::Unknown` tolerated as ok. Inline variant names; make `done.summary` optional (bare `done` cost 2 corrective turns) |
+| WI-0021 | AX: focus-path tracking | All three legs return `focus_path: None` (deferred at WI-2/11/14) |
+| WI-0022 | AX: element values | `AtspiValue` iface unread on Linux; mac/win `value:None` parity |
+| WI-0023 | safety: real focused-app identity for grants | `Grant.app` uses `"desktop"` placeholder — grants never scope to the focused app |
+| WI-0024 | safety: halt chord during blocking stdin review | `ConsoleSink::review` blocks on `read_line` — Esc×2 can't interrupt a parked review (deferred WI-4) |
+| WI-0025 | wayland portal leg completeness | Chord-only (no `Activity` signal), F-keys gap — mostly portal-API-inherent; document + implement what the portal allows |
+| WI-0026 | voice: hold-to-speak + offline STT | Chords are press-only (no release event → substrate extension); whisper backend returns `Unsupported` — only OpenAI-compat STT works |
+| WI-0027 | packaging: source-build `oxdive` PKGBUILD | Only `oxdive-bin` (binary) PKGBUILD ships — add a `cargo build` source variant |
+| WI-0028 | macOS granted-runtime validation | CI verifies compile/lint/unit with TCC-degrade asserts; nobody has run the bar on a real Mac with grants — needs hardware/service runner |
+| WI-0029 | session: result visibility before terminal `done` | A `done` in the same batch as a failing action hides the failure — the model declared success on a bounds-rejected move. Consider a post-actuation verify affordance |
+
 ## 6. Risks / honest limits
 
 - **Speed parity is unreachable** with generic providers — Terra's interleaved stream is private. Mitigation: diffs not full frames, AX-grounding to skip screenshots, speculative action batching, GUI models for local latency.
