@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:37:29Z"
+generated_at: "2026-12-16T15:39:53Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -506,6 +506,10 @@ files:
     - path: context/specs/guide-mode-annotate-only-no-actuation.md
       sha256: 4405bd75443ee699cefd88c219e085aeab0e897cdf34f5cc67280355f2d41be0
       bytes: 5067
+      kind: spec
+    - path: context/specs/macos-granted-runtime-validation-harness.md
+      sha256: 72aee723bd54652fde8477854653e836fbc7c2766d125501163f60a5fdd91ac4
+      bytes: 2783
       kind: spec
     - path: context/specs/openai-compatible-provider-tool-loop-first-worki.md
       sha256: 41f6b0d2c4904488e42ba634b067d3957a78fd40b19a06ad9d6efe3571632ecf
