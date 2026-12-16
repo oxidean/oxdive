@@ -61,6 +61,18 @@ struct CompatCfg {
     temperature: Option<f64>,
     max_tokens: Option<u64>,
     history: HistoryCfg,
+    /// `extra["tool_mode"]`: auto = probe ladder; pinned modes skip the
+    /// probe entirely (compat-tool-mode-override.md).
+    tool_mode: ToolMode,
+}
+
+/// `extra["tool_mode"]` — auto (default), or pin the session's tool
+/// wire shape and skip the probe.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ToolMode {
+    Auto,
+    ToolCalls,
+    JsonPrompt,
 }
 
 impl CompatCfg {
@@ -117,6 +129,17 @@ impl CompatCfg {
                     .and_then(|v| v.as_u64())
                     .unwrap_or(200_000) as usize,
             },
+            tool_mode: match ex.get("tool_mode").and_then(|v| v.as_str()) {
+                None | Some("auto") => ToolMode::Auto,
+                Some("toolcalls") => ToolMode::ToolCalls,
+                Some("jsonprompt") => ToolMode::JsonPrompt,
+                Some(other) => {
+                    eprintln!(
+                        "oxdive: unrecognized tool_mode {other:?} — falling back to \"auto\""
+                    );
+                    ToolMode::Auto
+                }
+            },
         })
     }
 
@@ -143,60 +166,160 @@ impl Provider for CompatProvider {
         let http = b
             .build()
             .map_err(|e| Error::Provider(format!("http client: {e}")))?;
-        let mode = probe(&http, &cfg).await;
-        Ok(Box::new(CompatSession::new(http, cfg, mode)))
+        // The channel is hoisted into start() so the probe can emit the
+        // interim `mode: probing…` chunk during retry waits.
+        let (tx, rx) = mpsc::channel(EVENTS_CAP);
+        let outcome = match cfg.tool_mode {
+            ToolMode::Auto => probe(&http, &cfg, &tx).await,
+            ToolMode::ToolCalls => ProbeOutcome {
+                mode: Mode::BatchedTools,
+                reason: None,
+                pinned: true,
+            },
+            ToolMode::JsonPrompt => ProbeOutcome {
+                mode: Mode::JsonPrompt,
+                reason: None,
+                pinned: true,
+            },
+        };
+        Ok(Box::new(CompatSession::new(http, cfg, outcome, tx, rx)))
     }
 }
 
-/// Mode probe — one minimal tool-bearing request, classified per
-/// `compat-tool-surface.md`. `tool_choice: "required"` keeps prose
-/// answers from producing false-negative JsonPrompt classifications;
-/// malformed batched args get one retry before settling on
-/// PerActionTools. Never fails: worst case is JsonPrompt.
-async fn probe(http: &reqwest::Client, cfg: &CompatCfg) -> Mode {
-    for attempt in 0..2 {
-        let req = ChatRequest {
-            model: cfg.model.clone(),
-            messages: vec![
-                ChatMessage::system(
-                    "You are a tool-use probe. Reply ONLY by calling the `computer` tool.",
-                ),
-                ChatMessage::user(
-                    "Call the `computer` tool with actions [{\"action\":\"wait\",\"ms\":1}].",
-                ),
-            ],
-            tools: Some(vec![tools::computer_tool()]),
-            tool_choice: Some(serde_json::json!("required")),
-            stream: Some(false),
-            temperature: Some(0.0),
-            max_tokens: Some(128),
-        };
-        let Ok(resp) = post(http, cfg, &req).await else {
-            return Mode::JsonPrompt; // endpoint-level failure → degraded mode
+/// Why a session settled on `JsonPrompt` — suffixed onto the `mode:`
+/// chunk so a degrade is self-explanatory rather than silent.
+#[derive(Debug, Clone, Copy)]
+enum ProbeReason {
+    /// Endpoint 4xx'd `tool_choice: "required"` and the fallback
+    /// (tool_choice omitted) still yielded no tool calls.
+    RejectedToolChoice,
+    /// Transport error / 5xx / unparseable body through all retries.
+    Unreachable,
+    /// Live endpoint answered in prose — tools went out, none came back.
+    NoToolCalls,
+}
+
+impl ProbeReason {
+    fn suffix(self) -> &'static str {
+        match self {
+            Self::RejectedToolChoice => "endpoint rejected tool_choice",
+            Self::Unreachable => "probe unreachable after retries",
+            Self::NoToolCalls => "model answered in prose",
+        }
+    }
+}
+
+/// `probe()` result — the settled mode plus why (reason only populates
+/// on JsonPrompt) and whether the mode came from a pinned override.
+struct ProbeOutcome {
+    mode: Mode,
+    reason: Option<ProbeReason>,
+    pinned: bool,
+}
+
+/// One probe phase's reply classification.
+enum ProbeReply {
+    ToolCalls(Mode),
+    /// 200 with no tool_calls in the first choice.
+    Prose,
+    /// 4xx — endpoint is alive but rejected the request shape.
+    Rejected,
+    /// Transport error / 5xx / unparseable body through all retries.
+    Unreachable,
+}
+
+const PROBE_RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
+
+fn probe_request(cfg: &CompatCfg, require_tool_call: bool) -> ChatRequest {
+    ChatRequest {
+        model: cfg.model.clone(),
+        messages: vec![
+            ChatMessage::system(
+                "You are a tool-use probe. Reply ONLY by calling the `computer` tool.",
+            ),
+            ChatMessage::user(
+                "Call the `computer` tool with actions [{\"action\":\"wait\",\"ms\":1}].",
+            ),
+        ],
+        tools: Some(vec![tools::computer_tool()]),
+        tool_choice: require_tool_call.then(|| serde_json::json!("required")),
+        stream: Some(false),
+        temperature: Some(0.0),
+        max_tokens: Some(128),
+    }
+}
+
+/// One probe phase: up to 3 attempts (initial + 2 retries at +2s/+5s)
+/// on transport/5xx/unparseable failures. 4xx classifies Rejected
+/// immediately — the endpoint is alive, just schema-narrow.
+async fn probe_attempt(
+    http: &reqwest::Client,
+    cfg: &CompatCfg,
+    require_tool_call: bool,
+    tx: &mpsc::Sender<Event>,
+) -> ProbeReply {
+    let mut malformed_once = false;
+    for attempt in 0..3 {
+        if attempt > 0 {
+            let _ = tx.send(Event::Chunk("mode: probing…".into())).await;
+            tokio::time::sleep(PROBE_RETRY_DELAYS[attempt - 1]).await;
+        }
+        let Ok(resp) = post(http, cfg, &probe_request(cfg, require_tool_call)).await else {
+            continue;
         };
         if !resp.status().is_success() {
-            // 400/404/501 = no tool support; anything else equally means
-            // the probe couldn't establish tool behavior.
-            return Mode::JsonPrompt;
+            if resp.status().is_client_error() {
+                return ProbeReply::Rejected;
+            }
+            continue; // 5xx or anything else → transient
         }
         let Ok(body) = resp.json::<ChatResponse>().await else {
-            return Mode::JsonPrompt;
+            continue; // unparseable — couldn't establish anything; retry
         };
         let Some(msg) = body.choices.into_iter().next().map(|c| c.message) else {
-            return Mode::JsonPrompt;
+            continue;
         };
         match &msg.tool_calls {
             Some(calls) if !calls.is_empty() => {
                 match tools::parse_tool_calls(Mode::BatchedTools, calls) {
-                    Ok(_) => return Mode::BatchedTools,
-                    Err(_) if attempt == 0 => continue, // malformed once → retry
-                    Err(_) => return Mode::PerActionTools,
+                    Ok(_) => return ProbeReply::ToolCalls(Mode::BatchedTools),
+                    Err(_) if !malformed_once => {
+                        malformed_once = true;
+                        continue; // malformed once → one retry in-phase
+                    }
+                    Err(_) => return ProbeReply::ToolCalls(Mode::PerActionTools),
                 }
             }
-            _ => return Mode::JsonPrompt,
+            _ => return ProbeReply::Prose,
         }
     }
-    Mode::PerActionTools // unreachable — loop returns, but keep it total
+    ProbeReply::Unreachable
+}
+
+/// Mode probe — a classified retry ladder, per `compat-probe-ladder.md`.
+/// Phase 1 probes with `tool_choice: "required"`; a 4xx (endpoint can't
+/// parse the enum — Ninfer, older ollama, LiteLLM routes) falls through
+/// to Phase 2's identical request minus the field. Transient failures
+/// retry within each phase on a bounded budget (~7s worst case). Never
+/// fails: worst case is JsonPrompt with a reason.
+async fn probe(http: &reqwest::Client, cfg: &CompatCfg, tx: &mpsc::Sender<Event>) -> ProbeOutcome {
+    let (mode, reason) = match probe_attempt(http, cfg, true, tx).await {
+        ProbeReply::ToolCalls(mode) => (mode, None),
+        ProbeReply::Prose => (Mode::JsonPrompt, Some(ProbeReason::NoToolCalls)),
+        ProbeReply::Unreachable => (Mode::JsonPrompt, Some(ProbeReason::Unreachable)),
+        ProbeReply::Rejected => match probe_attempt(http, cfg, false, tx).await {
+            ProbeReply::ToolCalls(mode) => (mode, None),
+            ProbeReply::Unreachable => (Mode::JsonPrompt, Some(ProbeReason::Unreachable)),
+            ProbeReply::Prose | ProbeReply::Rejected => {
+                (Mode::JsonPrompt, Some(ProbeReason::RejectedToolChoice))
+            }
+        },
+    };
+    ProbeOutcome {
+        mode,
+        reason,
+        pinned: false,
+    }
 }
 
 async fn post(
@@ -243,8 +366,14 @@ pub struct CompatSession {
 }
 
 impl CompatSession {
-    fn new(http: reqwest::Client, cfg: CompatCfg, mode: Mode) -> Self {
-        let (tx, rx) = mpsc::channel(EVENTS_CAP);
+    fn new(
+        http: reqwest::Client,
+        cfg: CompatCfg,
+        outcome: ProbeOutcome,
+        tx: mpsc::Sender<Event>,
+        rx: mpsc::Receiver<Event>,
+    ) -> Self {
+        let mode = outcome.mode;
         let mut system = SYSTEM_PROMPT.to_string();
         if mode == Mode::JsonPrompt {
             system.push_str("\n\n");
@@ -258,8 +387,17 @@ impl CompatSession {
             system.push_str("\n\n## User instructions\n");
             system.push_str(instr);
         }
-        // Announce the probed mode + initial status per spec §CompatSession.
-        let _ = tx.try_send(Event::Chunk(format!("mode: {mode:?}")));
+        // Announce the settled mode + initial status per spec §CompatSession.
+        // Degrades carry their reason; pinned modes say so.
+        let suffix = if outcome.pinned {
+            " (pinned)".to_string()
+        } else {
+            outcome
+                .reason
+                .map(|r| format!(" ({})", r.suffix()))
+                .unwrap_or_default()
+        };
+        let _ = tx.try_send(Event::Chunk(format!("mode: {mode:?}{suffix}")));
         let _ = tx.try_send(Event::Status(SessionStatus::Listening));
         Self {
             shared: Arc::new(Mutex::new(Shared {

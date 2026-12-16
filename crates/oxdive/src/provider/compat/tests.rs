@@ -779,3 +779,226 @@ async fn e2e_compat_wiremock_tool_calls_reaches_done() {
         "no request carried the tools array — {bodies:?}"
     );
 }
+
+// ─── WI-0017: resilient probe ladder ──────────────────────────────────
+
+/// Sequential responder — wiremock has no built-in sequencing, so the
+/// ladder's status-then-success scripts ride a shared cursor.
+struct SeqResp(std::sync::Mutex<std::vec::IntoIter<ResponseTemplate>>);
+
+impl SeqResp {
+    fn of(responses: Vec<ResponseTemplate>) -> Self {
+        Self(std::sync::Mutex::new(responses.into_iter()))
+    }
+}
+
+impl wiremock::Respond for SeqResp {
+    fn respond(&self, _req: &wiremock::Request) -> ResponseTemplate {
+        self.0
+            .lock()
+            .unwrap()
+            .next()
+            .unwrap_or_else(|| ResponseTemplate::new(500).set_body_string("seq exhausted"))
+    }
+}
+
+/// Pull the `mode: …` chunk text out of the session's event stream.
+async fn mode_line(rx: &mut tokio::sync::mpsc::Receiver<Event>) -> String {
+    for _ in 0..6 {
+        if let Event::Chunk(t) = next_event(rx).await
+            && t.starts_with("mode: ")
+            && t != "mode: probing…"
+        {
+            return t;
+        }
+    }
+    panic!("no mode: chunk in first events");
+}
+
+/// AC1 — 400 on `required` → fallback without the field → tools mode;
+/// the fallback body carries NO `tool_choice` key.
+#[tokio::test]
+async fn probe_falls_back_without_tool_choice_on_400() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(400).set_body_string("tool_choice not supported"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    assert_eq!(mode_line(&mut rx).await, "mode: BatchedTools");
+    let reqs = server.received_requests().await.unwrap();
+    let fallback: serde_json::Value = serde_json::from_slice(&reqs[1].body).unwrap();
+    assert!(
+        fallback.get("tool_choice").is_none(),
+        "fallback request leaked a tool_choice key: {fallback}"
+    );
+}
+
+/// AC2 — 5xx transients retry with backoff; a probing… chunk precedes
+/// the settled mode line.
+#[tokio::test]
+async fn probe_retries_transient_then_classifies() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(SeqResp::of(vec![
+            ResponseTemplate::new(503),
+            ResponseTemplate::new(503),
+            ResponseTemplate::new(200).set_body_json(tool_call_response(
+                json!({"actions": [{"action": "wait", "ms": 1}]}),
+            )),
+        ]))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    let mut saw_probing = false;
+    let mut mode = String::new();
+    for _ in 0..6 {
+        if let Event::Chunk(t) = next_event(&mut rx).await {
+            if t == "mode: probing…" {
+                saw_probing = true;
+            } else if t.starts_with("mode: ") {
+                mode = t;
+                break;
+            }
+        }
+    }
+    assert_eq!(mode, "mode: BatchedTools");
+    assert!(saw_probing, "probing… chunk missing before retries");
+}
+
+/// AC3 — persistent 5xx degrades with the unreachable reason.
+#[tokio::test]
+async fn probe_unreachable_after_retries_degrades() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    assert_eq!(
+        mode_line(&mut rx).await,
+        "mode: JsonPrompt (probe unreachable after retries)"
+    );
+}
+
+/// AC4 — prose answer settles JsonPrompt with the prose reason.
+#[tokio::test]
+async fn probe_prose_answer_degrades_with_reason() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{
+                "message": {"role": "assistant", "content": "I can't call tools."},
+                "finish_reason": "stop"
+            }]
+        })))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    assert_eq!(
+        mode_line(&mut rx).await,
+        "mode: JsonPrompt (model answered in prose)"
+    );
+}
+
+/// AC5 — pinned toolcalls emits zero probe requests.
+#[tokio::test]
+async fn pinned_tool_mode_skips_probe() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "ok"}]}),
+        )))
+        .mount(&server)
+        .await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("tool_mode".into(), json!("toolcalls"));
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let mut rx = session.take_events().unwrap();
+    assert_eq!(mode_line(&mut rx).await, "mode: BatchedTools (pinned)");
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    for _ in 0..4 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            break;
+        }
+    }
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(
+        reqs.len(),
+        1,
+        "pinned mode still probed — requests: {reqs:?}"
+    );
+    let body: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+    assert!(
+        body.get("tool_choice").is_none(),
+        "pinned-mode turn must not send tool_choice: {body}"
+    );
+}
+
+/// AC6 — an unrecognized tool_mode warns and falls back to auto (the
+/// probe still runs).
+#[tokio::test]
+async fn bogus_tool_mode_falls_back_to_auto() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("tool_mode".into(), json!("bogus"));
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let mut rx = session.take_events().unwrap();
+    assert_eq!(mode_line(&mut rx).await, "mode: BatchedTools");
+    let reqs = server.received_requests().await.unwrap();
+    let first: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+    assert_eq!(
+        first["tool_choice"], "required",
+        "bogus tool_mode skipped the probe — {first}"
+    );
+}
