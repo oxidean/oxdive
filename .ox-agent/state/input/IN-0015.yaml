@@ -1,0 +1,15 @@
+schema_version: 1
+request_id: IN-0015
+work_item_id: WI-0017
+run_id: run_1797426732256_84fdd0
+kind: decision
+question: 'ship gate: WI-0017 verified and gate-green — approve shipping->shipped?'
+options:
+    - ship
+    - hold
+status: answered
+answer: ship
+created_by: ox-agent
+answered_by: jesse
+created_at: "2026-12-16T13:12:27Z"
+answered_at: "2026-12-16T13:12:35Z"

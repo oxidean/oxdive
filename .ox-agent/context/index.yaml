@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T11:57:28Z"
+generated_at: "2026-12-16T13:12:41Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -52,6 +52,14 @@ files:
     - path: context/decisions/ci-and-lint.md
       sha256: aa50de9f9ee64afd68efc13968dc20d7a72313e438b4128ea77ced47ba3389da
       bytes: 2144
+      kind: decision
+    - path: context/decisions/compat-probe-ladder.md
+      sha256: 3a3d7b7d5da8b75a06bae3d50eef880bb3e5c92219ae9ab1fbefdc96803ae7ba
+      bytes: 1352
+      kind: decision
+    - path: context/decisions/compat-tool-mode-override.md
+      sha256: 2f922c70443594c3ff2f4d1bb241a744e62e2f968438747dea6196057092bb23
+      bytes: 840
       kind: decision
     - path: context/decisions/compat-tool-surface.md
       sha256: be078eb703ce99457935061909bf2e4844e836edf329e7766496c0d4d3139b86
@@ -197,6 +205,10 @@ files:
       sha256: 8d576b15093cbcadda6131317e08793ed7419de80af086cc9e8374bf29144527
       bytes: 1983
       kind: decision
+    - path: context/decisions/probe-degrade-observability.md
+      sha256: 5a0dd1b8aa20ccb06deec3575a94c9d3439b132598abd70ce88112f1be6c5d89
+      bytes: 775
+      kind: decision
     - path: context/decisions/provider-spi.md
       sha256: 1c2197f5f1840d2c57e03a810675fb3e47d92195f9a0625a43d02fd2c9b504be
       bytes: 2949
@@ -329,6 +341,10 @@ files:
         - crates/oxdive/src/main.rs
         - .github/workflows/ci.yml
         - .ox-agent/context/standards/tech-stack.md
+    - path: context/specs/compat-provider-resilient-tool-mode-probe.md
+      sha256: 6b0e35e22af8f1067910be6369d69936a712c714291d3b607bd1f9dc8839430a
+      bytes: 4264
+      kind: spec
     - path: context/specs/computer-substrate-on-linux-x11-capture-input-ho.md
       sha256: fefd0d5cb899ae252654620575df8f95601e4e3e438f29fd1bfb0f5bfe0eabda
       bytes: 5083
@@ -392,8 +408,8 @@ files:
       bytes: 5067
       kind: spec
     - path: context/specs/openai-compatible-provider-tool-loop-first-worki.md
-      sha256: 4d23b61f8a39a1b1badfb11ca10cc7b02b219d8426cde46fa3543a3b59573674
-      bytes: 7772
+      sha256: 41f6b0d2c4904488e42ba634b067d3957a78fd40b19a06ad9d6efe3571632ecf
+      bytes: 8118
       kind: spec
       covers:
         - crates/oxdive-core/src/provider.rs
