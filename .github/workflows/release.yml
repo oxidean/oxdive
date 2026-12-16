@@ -179,6 +179,15 @@ jobs:
         run: |
           SHA=$(sha256sum "dist/incoming/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" | cut -d' ' -f1)
           bash packaging/gen-pkgbuild.sh "$VERSION" "$SHA" dist/aur
+      - name: render source-build PKGBUILD
+        run: |
+          # The tag tarball is generated when the tag lands — fetch and
+          # hash it in-job (source-build-pkgbuild ADR).
+          curl -sSfL "https://github.com/oxidean/oxdive/archive/refs/tags/v${VERSION}.tar.gz" -o /tmp/oxdive-src.tar.gz
+          SRC_SHA=$(sha256sum /tmp/oxdive-src.tar.gz | cut -d' ' -f1)
+          bash packaging/gen-pkgbuild-src.sh "$VERSION" "$SRC_SHA" dist/aur-src
+          # Distinct asset name — both PKGBUILDs would collide as "PKGBUILD".
+          cp dist/aur-src/PKGBUILD "dist/aur-src/oxdive-PKGBUILD"
       - name: publish GitHub Release
         if: github.ref_type == 'tag' && inputs.dry_run != true
         env:
@@ -190,7 +199,7 @@ jobs:
             --title "oxdive v${VERSION}" \
             --generate-notes \
             dist/incoming/*.tar.gz dist/incoming/*.zip dist/incoming/*.dmg \
-            dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD
+            dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD dist/aur-src/oxdive-PKGBUILD
       - name: publish AUR (oxdive-bin)
         if: env.AUR_KEY != '' && github.ref_type == 'tag' && inputs.dry_run != true
         run: |
@@ -205,6 +214,18 @@ jobs:
           cd aur-repo
           git config user.name "oxidean-ci" && git config user.email "ci@oxidean.dev"
           git add -A && git commit -m "oxdive-bin v${VERSION}" && git push
+      - name: publish AUR (oxdive source-build)
+        if: env.AUR_KEY != '' && github.ref_type == 'tag' && inputs.dry_run != true
+        run: |
+          mkdir -p ~/.ssh && echo "$AUR_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
+          git clone ssh://aur@aur.archlinux.org/oxdive.git aur-src-repo || \
+            (git init aur-src-repo && cd aur-src-repo && git remote add origin ssh://aur@aur.archlinux.org/oxdive.git && cd ..)
+          cp dist/aur-src/PKGBUILD dist/aur-src/.SRCINFO aur-src-repo/
+          cd aur-src-repo
+          git config user.name "oxidean-ci" && git config user.email "ci@oxidean.dev"
+          git add -A && git commit -m "oxdive v${VERSION}" && git push
       - name: dry-run summary
         if: inputs.dry_run == true || github.ref_type != 'tag'
         run: find dist -type f | sort

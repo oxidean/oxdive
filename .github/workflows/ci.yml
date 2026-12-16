@@ -69,6 +69,11 @@ jobs:
           done
           bash packaging/gen-pkgbuild.sh 0.0.0 deadbeef /tmp/pkg-smoke
           grep -q 'pkgver=0.0.0' /tmp/pkg-smoke/PKGBUILD
+          # WI-0027 — source-build package renders too.
+          bash packaging/gen-pkgbuild-src.sh 0.0.0 deadbeef /tmp/pkg-smoke-src
+          grep -q 'pkgver=0.0.0' /tmp/pkg-smoke-src/PKGBUILD
+          grep -q 'pkgname=oxdive$' /tmp/pkg-smoke-src/PKGBUILD
+          grep -q 'makedepends.*cargo' /tmp/pkg-smoke-src/PKGBUILD
           shellcheck -S error packaging/*.sh packaging/macos/*.sh
           echo "packaging smoke ok"
 
