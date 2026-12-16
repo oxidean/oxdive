@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T02:49:51Z"
+generated_at: "2026-12-16T03:29:27Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -380,6 +380,18 @@ files:
         - crates/oxdive/src/main.rs
         - crates/oxdive/Cargo.toml
         - Cargo.toml
+    - path: context/specs/packaging-goreleaser-nfpm-pkgbuild-aur-signing-n.md
+      sha256: a0ac15ec4d7deca6d940f003779e5a6eb6ec789ec3997f3019e40f2cd5f1085b
+      bytes: 5849
+      kind: spec
+      covers:
+        - packaging/**
+        - .github/workflows/release.yml
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/src/doctor.rs
+        - crates/oxdive/src/ui/bar/**
+        - docs/release-secrets.md
+        - packaging/gen-icons.sh
     - path: context/specs/session-memory-custom-instructions-steering-poli.md
       sha256: 10aecf1b0cd2e6ea4dcd070b35837def2c08f675931c4bc7d195125f5cb70027
       bytes: 5003
