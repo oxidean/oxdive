@@ -2,8 +2,9 @@
   "schema_version": 1,
   "id": "WI-0027",
   "title": "packaging: source-build oxdive PKGBUILD",
-  "state": "intake",
+  "state": "implementing",
   "profile": "normal",
-  "current_stage": "intake",
-  "created_at": "2026-12-16T11:18:50Z"
+  "current_stage": "implementation",
+  "created_at": "2026-12-16T11:18:50Z",
+  "updated_at": "2026-12-16T15:27:33Z"
 }
