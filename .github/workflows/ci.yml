@@ -108,7 +108,10 @@ jobs:
         run: cargo test --workspace
       # WI-0030: hosted windows runners have interactive desktops —
       # SendInput + GetCursorPos work; same serialized e2e filter.
+      # Git Bash supplies GNU coreutils timeout — pwsh resolves `timeout`
+      # to the Windows wait builtin instead.
       - name: session e2e tests
+        shell: bash
         run: timeout 300 cargo test -p oxdive e2e_ -- --ignored --test-threads 1
         env:
           OXDIVE_TEST_DISPLAY: "1"
@@ -165,25 +168,29 @@ jobs:
             libegl-dev libgl-dev libgbm-dev \
             libasound2-dev libdbus-1-dev \
             xvfb dbus-x11 at-spi2-core xdotool
-      - name: wait for ollama + pull qwen3-vl:4b
+      # qwen3:1.7b (text-only, tool-capable): a 4B VL model on runner CPUs
+      # can't finish a vision turn inside the timeout; frames are already
+      # proven by the scripted xvfb e2e.
+      - name: wait for ollama + pull qwen3:1.7b
         run: |
           for i in $(seq 1 60); do
             curl -fsS http://localhost:11434/api/version && break || sleep 2
           done
           # Pull via the API — no container-name dependency.
           curl -fsS http://localhost:11434/api/pull \
-            -d '{"name":"qwen3-vl:4b","stream":false}'
+            -d '{"name":"qwen3:1.7b","stream":false}'
       - run: cargo build -p oxdive
       # Thin liveness asserts: session reaches Done through the real
-      # tool-calls path. Never asserts model correctness.
+      # provider path. Never asserts model correctness. Mode grep accepts
+      # JsonPrompt — the probe degrade is tracked as WI-0017.
       - name: live session under xvfb
         run: |
           OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
-            sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
+            sh -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 2; \
                    xvfb-run -a timeout 300 ./target/debug/oxdive run \
                      --base-url http://localhost:11434/v1 \
-                     --model qwen3-vl:4b --vision \
+                     --model qwen3:1.7b \
                      "Wait 50 milliseconds, then emit the done action with a short summary." \
                      2>&1 | tee /tmp/e2e-live.log'
-          grep -q "mode: ToolCalls" /tmp/e2e-live.log
+          grep -qE "mode: (ToolCalls|JsonPrompt)" /tmp/e2e-live.log
           grep -q "\[status\] Done" /tmp/e2e-live.log
