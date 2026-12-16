@@ -427,10 +427,13 @@ impl PortalInputEvents {
 impl InputEvents for PortalInputEvents {
     fn listen(&self) -> Result<mpsc::Receiver<InputEvent>> {
         let (tx, rx) = mpsc::channel(64);
-        let shortcuts: Vec<(u32, String)> = self
+        // Releases only exist for hold chords (hold-to-speak-release
+        // ADR) — pass the hold set so deactivated events for
+        // non-hold shortcuts don't leak ChordRelease.
+        let shortcuts: Vec<(u32, String, bool)> = self
             .chords
             .iter()
-            .map(|c| (c.id, c.trigger.clone()))
+            .map(|c| (c.id, c.trigger.clone(), c.hold))
             .collect();
         tokio::spawn(async move {
             let r = portal_listen(shortcuts, tx).await;
@@ -442,7 +445,10 @@ impl InputEvents for PortalInputEvents {
     }
 }
 
-async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<InputEvent>) -> Result<()> {
+async fn portal_listen(
+    shortcuts: Vec<(u32, String, bool)>,
+    tx: mpsc::Sender<InputEvent>,
+) -> Result<()> {
     use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
     use futures_util::StreamExt;
 
@@ -455,7 +461,7 @@ async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<InputEven
         .map_err(|e| Error::Substrate(format!("gs session: {e}")))?;
     let news: Vec<NewShortcut> = shortcuts
         .iter()
-        .map(|(id, name)| NewShortcut::new(id.to_string(), name.clone()))
+        .map(|(id, name, _)| NewShortcut::new(id.to_string(), name.clone()))
         .collect();
     proxy
         .bind_shortcuts(&session, &news, None, Default::default())
@@ -484,7 +490,9 @@ async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<InputEven
             },
             ev = deactivated.next() => match ev {
                 Some(e) => {
-                    if let Ok(id) = e.shortcut_id().parse::<u32>() {
+                    if let Ok(id) = e.shortcut_id().parse::<u32>()
+                        && shortcuts.iter().any(|(cid, _, hold)| *cid == id && *hold)
+                    {
                         let _ = tx.send(InputEvent::ChordRelease(id)).await;
                     }
                 }

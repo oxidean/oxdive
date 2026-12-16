@@ -93,6 +93,12 @@ impl ChordTracker {
                     if Self::key_name(&k) == chord.trigger
                         && chord.modifiers.iter().all(|m| self.held_mods.contains(m))
                     {
+                        // Held-chord auto-repeat: a second press while
+                        // the hold is live must not re-fire (and thus
+                        // re-toggle) — the hold ends only on release.
+                        if chord.hold && self.active_hold == Some(chord.id) {
+                            return None;
+                        }
                         if chord.count <= 1 {
                             if chord.hold {
                                 self.active_hold = Some(chord.id);
@@ -642,5 +648,45 @@ mod hold_tests {
     fn release_without_active_hold_is_none() {
         let mut t = ChordTracker::new(vec![mic_chord()]);
         assert_eq!(t.feed(&ev(EventType::KeyRelease(Key::KeyV))), None);
+    }
+}
+
+#[cfg(test)]
+mod hold_repeat_tests {
+    use super::*;
+    use rdev::{EventType, Key};
+
+    fn ev(t: EventType) -> rdev::Event {
+        rdev::Event {
+            time: std::time::SystemTime::now(),
+            name: None,
+            event_type: t,
+        }
+    }
+
+    #[test]
+    fn held_chord_repeat_press_does_not_refire() {
+        // Auto-repeat KeyV while the hold is live must not re-fire
+        // Chord(2) — that would re-toggle the mic mid-hold.
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 2,
+            trigger: "keyv".into(),
+            modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+            count: 1,
+            hold: true,
+        }]);
+        t.feed(&ev(EventType::KeyPress(Key::ControlLeft)));
+        t.feed(&ev(EventType::KeyPress(Key::Alt)));
+        assert_eq!(
+            t.feed(&ev(EventType::KeyPress(Key::KeyV))),
+            Some(InputEvent::Chord(2))
+        );
+        // Repeated presses: nothing until the release.
+        assert_eq!(t.feed(&ev(EventType::KeyPress(Key::KeyV))), None);
+        assert_eq!(t.feed(&ev(EventType::KeyPress(Key::KeyV))), None);
+        assert_eq!(
+            t.feed(&ev(EventType::KeyRelease(Key::KeyV))),
+            Some(InputEvent::ChordRelease(2))
+        );
     }
 }
