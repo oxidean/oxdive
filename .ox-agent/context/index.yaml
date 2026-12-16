@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T01:38:02Z"
+generated_at: "2026-12-16T01:43:00Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -116,6 +116,30 @@ files:
     - path: context/decisions/linux-backend-org.md
       sha256: aae5622535158bcfd2405ec746b35a4bfdc1fbfc1f2c3c6048739dba67efa6ff
       bytes: 1253
+      kind: decision
+    - path: context/decisions/macos-ax-leg.md
+      sha256: 84f24eb40d3307c4bc58f67451aad5cbb8ff956601514e145a632b50e20af8b9
+      bytes: 1240
+      kind: decision
+    - path: context/decisions/macos-chords.md
+      sha256: 28222d93dc007407af5fcbc7ad3203d2516596f237bbae3040a05b5fbf86bdd2
+      bytes: 915
+      kind: decision
+    - path: context/decisions/macos-clickthrough.md
+      sha256: 5ea5839b5d19465ba11c236497438b3d5c73c291621f14b0e29a8d09e50e4e5c
+      bytes: 1136
+      kind: decision
+    - path: context/decisions/macos-permissions.md
+      sha256: 78dcb0fec281a12b121f4bf30f235bd2c8e2550513468f69842cda9097585bd3
+      bytes: 1234
+      kind: decision
+    - path: context/decisions/macos-scope.md
+      sha256: c4e06941e44776ce59515bbccbdeb69cba7416e8e3471d191283db80971e000b
+      bytes: 1097
+      kind: decision
+    - path: context/decisions/macos-verification.md
+      sha256: cefc4a65a7f02eb10858001428628f21e7b31aa0153573a844136bff4151a49c
+      bytes: 1177
       kind: decision
     - path: context/decisions/mcp-tool-surface.md
       sha256: ec682cda3054fc194c9460e3741de404a954f5c8d70f80712bcb8546788bf97a
