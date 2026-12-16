@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:13:33Z"
+generated_at: "2026-12-16T15:25:39Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -188,6 +188,10 @@ files:
     - path: context/decisions/halt-during-review.md
       sha256: 8077390626f1e2768856b73d1f0323d010dad759d2c4a4fbf92b25f1aea996e1
       bytes: 858
+      kind: decision
+    - path: context/decisions/hold-to-speak-release.md
+      sha256: cf4672f8df858f3dfadf378a9ebb6a38796b5541edd29bbff22a81193b998853
+      bytes: 1672
       kind: decision
     - path: context/decisions/jsonprompt-schema-enumeration.md
       sha256: 79623b40880b8c254f416a991fa8017f35f789fa6e7b40e21e2e776e922c3043
@@ -563,6 +567,10 @@ files:
     - path: context/specs/substrate-observe-partial-failure-degrade-with-w.md
       sha256: 3e742aa9fbf7707a66249077d54176be3150ae6a0d173937763bb1ca348a326c
       bytes: 3955
+      kind: spec
+    - path: context/specs/voice-hold-to-speak-via-release-events-and-offli.md
+      sha256: 8fa950a16a9b3226c57575596c165477e88c46f24a612094e37e9ee7d95933ff
+      bytes: 2060
       kind: spec
     - path: context/specs/voice-pipeline.md
       sha256: c5da7088e57f030df66930cb243e5b11516e689f861e207a00c5bba0c9c05a93
