@@ -26,6 +26,7 @@ jobs:
             libfontconfig-dev libwayland-dev libxkbcommon-dev \
             libxcb1-dev libxkbcommon-x11-dev libvulkan-dev \
             libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
+            libegl-dev libgl-dev \
             libasound2-dev libdbus-1-dev \
             xvfb dbus-x11 at-spi2-core xdotool
 
