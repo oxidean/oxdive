@@ -50,12 +50,7 @@ pub fn pick_input(probe: &SessionProbe, log: ActuationLog) -> Option<Box<dyn Inp
             Err(e) => tracing::warn!("{leg:?} input leg unavailable: {e}"),
         }
     }
-    if matches!(
-        probe.compositor,
-        Compositor::Wlroots | Compositor::Gnome | Compositor::Kde | Compositor::Other
-    ) && !probe.has_session_bus
-        && input_ladder(probe.compositor, true).contains(&InputLeg::Portal)
-    {
+    if !probe.has_session_bus && input_ladder(probe.compositor, true).contains(&InputLeg::Portal) {
         tracing::warn!("no session bus — portal input leg absent");
     }
     None
