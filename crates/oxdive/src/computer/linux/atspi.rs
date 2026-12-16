@@ -66,9 +66,10 @@ impl super::super::Ax for AtspiAx {
             .map_err(|e| Error::Substrate(format!("atspi registry root: {e}")))?;
         let mut budget = MAX_NODES;
         let root_node = self.walk(&conn, &root, 0, &mut budget).await?;
+        let focus_path = self.focus_path(&conn, &root).await;
         Ok(AxTree {
             root: root_node,
-            focus_path: None, // focus tracking is a later refinement
+            focus_path,
         })
     }
 }
@@ -160,6 +161,128 @@ impl AtspiAx {
     }
 }
 
+/// Two-tier bounded focus query (`atspi-focus-strategy` ADR): per-app
+/// `get_state` scan finds a `State::Active` carrier to try first, then
+/// a `Collection::GetMatches` for `State::Focused` locates the element —
+/// the app that yields a match IS the focused app (tools vary on where
+/// `Active` lands, `Focused` is unambiguous). `None` when
+/// undeterminable; per-call timeouts keep the whole query ≈ n_apps+2
+/// IPC calls.
+impl AtspiAx {
+    async fn focus_path(
+        &self,
+        conn: &atspi::AccessibilityConnection,
+        root: &atspi::proxy::accessible::AccessibleProxy<'_>,
+    ) -> Option<Vec<String>> {
+        use atspi::proxy::accessible::ObjectRefExt;
+        let child_refs = tokio::time::timeout(IPC_TIMEOUT, root.get_children())
+            .await
+            .ok()?
+            .ok()?;
+        let mut apps = Vec::new();
+        for r in child_refs {
+            let Ok(p) = r.clone().into_accessible_proxy(conn.connection()).await else {
+                continue;
+            };
+            let key = p.inner().destination().to_string();
+            if self.blacklist.lock().unwrap().contains(&key) {
+                continue;
+            }
+            apps.push(p);
+        }
+        // Tier (a): an app reporting State::Active is tried first.
+        let mut order: Vec<usize> = (0..apps.len()).collect();
+        for (i, p) in apps.iter().enumerate() {
+            if matches!(
+                tokio::time::timeout(IPC_TIMEOUT, p.get_state()).await,
+                Ok(Ok(s)) if is_active(&s)
+            ) {
+                let v = order.remove(i);
+                order.insert(0, v);
+                break;
+            }
+        }
+        // Tier (b): the app containing a State::Focused descendant wins.
+        let rule = atspi::ObjectMatchRule::builder()
+            .states([atspi::State::Focused], atspi::MatchType::All)
+            .build();
+        for i in order {
+            let app = &apps[i];
+            let Some(hit) = focused_descendant(conn, app, &rule).await else {
+                continue;
+            };
+            return parent_role_path(conn, &hit, root).await;
+        }
+        None
+    }
+}
+
+/// `State::Active` marks the focused app/window.
+fn is_active(states: &atspi::StateSet) -> bool {
+    states.contains(atspi::State::Active)
+}
+
+/// First `State::Focused` descendant of `app` via the Collection iface
+/// (implemented on the app accessible at the same address).
+async fn focused_descendant(
+    conn: &atspi::AccessibilityConnection,
+    app: &atspi::proxy::accessible::AccessibleProxy<'_>,
+    rule: &atspi::ObjectMatchRule,
+) -> Option<atspi::ObjectRefOwned> {
+    let collection = atspi::proxy::collection::CollectionProxy::builder(conn.connection())
+        .destination(app.inner().destination().to_string())
+        .ok()?
+        .path(app.inner().path().to_string())
+        .ok()?
+        .build()
+        .await
+        .ok()?;
+    let hits = tokio::time::timeout(
+        IPC_TIMEOUT,
+        collection.get_matches(rule.clone(), atspi::SortOrder::Canonical, 1, false),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    hits.into_iter().next()
+}
+
+/// Parent-walk `hit` up to (excluding) the registry root, collecting
+/// lowercased roles → root→leaf order. `None` when the chain breaks.
+/// The registry root's own role is excluded — it is the tree root, not
+/// a path segment (`focus-path-encoding` ADR).
+async fn parent_role_path(
+    conn: &atspi::AccessibilityConnection,
+    hit: &atspi::ObjectRefOwned,
+    root: &atspi::proxy::accessible::AccessibleProxy<'_>,
+) -> Option<Vec<String>> {
+    use atspi::proxy::accessible::ObjectRefExt;
+    let root_path = root.inner().path().to_string();
+    let mut roles = Vec::new();
+    let mut cur = hit.clone();
+    loop {
+        let p = cur
+            .clone()
+            .into_accessible_proxy(conn.connection())
+            .await
+            .ok()?;
+        if p.inner().path().to_string() == root_path {
+            break;
+        }
+        let role = tokio::time::timeout(IPC_TIMEOUT, p.get_role_name())
+            .await
+            .ok()?
+            .ok()
+            .unwrap_or_else(|| "unknown".into());
+        roles.push(role);
+        cur = tokio::time::timeout(IPC_TIMEOUT, p.parent())
+            .await
+            .ok()?
+            .ok()?;
+    }
+    Some(super::super::roles_to_path(roles))
+}
+
 /// `GetExtents` in screen coords → canonical `Rect`.
 async fn component_extents(
     conn: &atspi::AccessibilityConnection,
@@ -197,5 +320,51 @@ mod tests {
     fn leg_constructs_without_bus() {
         // detect() must not fail when no a11y bus exists.
         let _ = AtspiAx::new();
+    }
+
+    #[test]
+    fn is_active_detects_state() {
+        let s = atspi::StateSet::new(atspi::State::Active | atspi::State::Focusable);
+        assert!(is_active(&s));
+        let s = atspi::StateSet::new(atspi::State::Focused);
+        assert!(!is_active(&s));
+    }
+
+    #[test]
+    fn roles_to_path_reverses_and_lowercases() {
+        // leaf→root chain becomes root→leaf lowercase segments.
+        let path = crate::computer::roles_to_path(vec![
+            "Entry".into(),
+            "Frame".into(),
+            "Application".into(),
+        ]);
+        assert_eq!(path, ["application", "frame", "entry"]);
+    }
+
+    #[test]
+    fn roles_to_path_matches_selector_path_form() {
+        // Contract 2: a produced path must be valid `AxSelector.path`
+        // input — roles lowercase, same matcher `path_satisfies` consumes.
+        let path = crate::computer::roles_to_path(vec![
+            "Edit".into(),
+            "Frame".into(),
+            "Application".into(),
+        ]);
+        let sel = AxSelector {
+            role: "edit".into(),
+            name: None,
+            path: Some(path.clone()),
+            bounds_hint: None,
+        };
+        // The matcher consumes `path` as lowercased ancestor roles —
+        // pin that our segments arrive in that form.
+        assert!(
+            path.iter()
+                .all(|s| s.chars().all(|c| c.is_lowercase() || !c.is_alphabetic()))
+        );
+        assert_eq!(
+            sel.path.as_deref().unwrap().last().map(String::as_str),
+            Some("edit")
+        );
     }
 }

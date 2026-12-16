@@ -332,6 +332,42 @@ mod display_tests {
             assert!(!t.root.role.is_empty());
         }
     }
+
+    #[tokio::test]
+    #[ignore = "needs a11y bus — OXDIVE_TEST_DISPLAY=1 under dbus session"]
+    async fn ax_leg_focus_path_shape() {
+        // WI-0021: when a tree exists, `focus_path` is a valid Option —
+        // Some ⇒ nonempty, all-lowercase segments (the selector-
+        // compatible encoding); None ⇒ nothing determinable, which is
+        // also a legal answer (headless registry, no focused app).
+        // What must never happen: an error out of tree(), a panic, a hang.
+        if !display_on() {
+            return;
+        }
+        let c = LinuxComputer::detect();
+        if !c.capabilities().ax {
+            return;
+        }
+        let obs = c
+            .observe(ObserveHint {
+                frame: false,
+                ax: true,
+            })
+            .await
+            .unwrap();
+        let Some(t) = obs.ax else { return };
+        if let Some(path) = &t.focus_path {
+            assert!(
+                !path.is_empty(),
+                "focus_path Some must be a nonempty prefix"
+            );
+            assert!(
+                path.iter()
+                    .all(|s| s.chars().all(|c| c.is_lowercase() || !c.is_alphabetic())),
+                "focus_path entries must be lowercase roles: {path:?}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]

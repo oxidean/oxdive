@@ -168,6 +168,7 @@ fn rec_exec(i: usize) -> ExecRecord {
         ok: true,
         error: None,
         diff: None,
+        data: None,
     }
 }
 

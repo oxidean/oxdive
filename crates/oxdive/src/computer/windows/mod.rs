@@ -12,7 +12,9 @@ mod uia;
 
 use async_trait::async_trait;
 use oxdive_core::action::ActionBatch;
-use oxdive_core::computer::{Computer, ComputerCaps, Frame, Observation, ObserveHint, Outcome};
+use oxdive_core::computer::{
+    Computer, ComputerCaps, Frame, Observation, ObserveHint, Outcome, OutcomeData,
+};
 use oxdive_core::{Error, Result};
 use tokio::sync::Mutex;
 

@@ -162,6 +162,7 @@ async fn short_outcome_list_fails_safe_not_panics() {
         ok: true,
         error: None,
         diff: None,
+        data: None,
     }]);
     let overlay = FakeOverlay::new();
     let exec = Executor::new(computer.clone(), overlay.clone());
@@ -188,12 +189,14 @@ async fn out_of_range_outcome_index_cannot_clobber() {
             ok: true,
             error: None,
             diff: None,
+            data: None,
         },
         oxdive_core::computer::Outcome {
             index: 0,
             ok: false,
             error: Some("bogus".into()),
             diff: None,
+            data: None,
         },
     ]);
     let overlay = FakeOverlay::new();

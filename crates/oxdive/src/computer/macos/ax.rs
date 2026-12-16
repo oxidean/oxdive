@@ -131,6 +131,7 @@ impl Ax for Xa11yAx {
                     to_axnode(a, provider.as_ref(), 0, &mut budget)
                 })
                 .collect();
+            let focus_path = focus_path_in(provider.as_ref());
             Ok(AxTree {
                 root: AxNode {
                     role: "desktop".into(),
@@ -139,10 +140,40 @@ impl Ax for Xa11yAx {
                     value: None,
                     children: roots,
                 },
-                focus_path: None, // focus tracking is a later refinement (parity)
+                focus_path,
             })
         })
         .await
         .map_err(|e| Error::Substrate(format!("ax tree join: {e}")))?
     }
+}
+
+/// `provider.focused_app()` → app segment, then a `[focused=true]`
+/// subtree find for the element tier + `get_parent` chain
+/// (`macos-focus-depth` ADR). Deepest-determinable prefix — `None`
+/// only when even the app is undeterminable (provider error).
+fn focus_path_in(provider: &dyn xa11y::Provider) -> Option<Vec<String>> {
+    let app = provider.focused_app().ok()?;
+    let app_role = app.role.to_snake_case().to_string();
+    let mut leaf_first: Vec<String> = Vec::new();
+    // Element tier: the node carrying AXFocused inside the focused app.
+    if let Ok(sel) = xa11y::Selector::parse("[focused=true]")
+        && let Ok(mut hits) = provider.find_elements(&app, &sel, Some(1), Some(32))
+        && let Some(el) = hits.pop()
+    {
+        let mut cur = el;
+        for _ in 0..32 {
+            leaf_first.push(cur.role.to_snake_case().to_string());
+            match provider.get_parent(&cur) {
+                Ok(Some(p)) => cur = p,
+                _ => break,
+            }
+        }
+    }
+    // The app role caps the outer segment — either terminating a full
+    // parent chain or alone when the element tier found nothing.
+    if leaf_first.last() != Some(&app_role) {
+        leaf_first.push(app_role);
+    }
+    Some(super::super::roles_to_path(leaf_first))
 }

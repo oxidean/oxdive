@@ -225,10 +225,36 @@ fn tree_in(aut: &uiautomation::UIAutomation) -> Result<AxTree> {
     let mut budget = MAX_NODES;
     let mut ancestors = Vec::new();
     walk(aut, &root_el, 0, &mut budget, &mut ancestors, &mut root);
-    Ok(AxTree {
-        root,
-        focus_path: None,
-    })
+    let focus_path = focus_path_in(aut, &root_el);
+    Ok(AxTree { root, focus_path })
+}
+
+/// `GetFocusedElement` → parent chain collecting roles (`focus-path`
+/// ADRs). `None` when nothing is determinable — never errors out of
+/// `tree()`. Chain stops at the root element (excluded — it is the
+/// tree root, not a path segment).
+fn focus_path_in(
+    aut: &uiautomation::UIAutomation,
+    root_el: &uiautomation::UIElement,
+) -> Option<Vec<String>> {
+    let focused = aut.get_focused_element().ok()?;
+    let walker = aut.get_control_view_walker().ok()?;
+    let mut leaf_first = Vec::new();
+    let mut cur = focused;
+    // Chain toward root; a wedged provider errors get_parent mid-way —
+    // the partial prefix is still the honest answer (deepest-
+    // determinable granularity).
+    while !aut.compare_elements(&cur, root_el).unwrap_or(false) {
+        leaf_first.push(role_of(&cur));
+        match walker.get_parent(&cur) {
+            Ok(p) => cur = p,
+            Err(_) => break,
+        }
+    }
+    if leaf_first.is_empty() {
+        return None;
+    }
+    Some(super::super::roles_to_path(leaf_first))
 }
 
 /// DFS first-match-with-bounds honoring `path` as an ancestor-role
@@ -313,5 +339,29 @@ mod tests {
             .unwrap();
         let r = rt.block_on(ax.tree());
         assert!(matches!(r, Err(Error::Unsupported(_))));
+    }
+
+    #[test]
+    fn focus_path_shape_when_tree_returns() {
+        // WI-0021 tolerant leg — runs on windows-native CI: when
+        // `tree()` succeeds and yields a `focus_path`, assert the
+        // encoding contract (nonempty, lowercase). `None` is legal —
+        // hosted runner focus is unreliable.
+        let ax = UiaAx::new();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let Ok(tree) = rt.block_on(ax.tree()) else {
+            return; // no UIA session — degrade is legal
+        };
+        if let Some(path) = &tree.focus_path {
+            assert!(!path.is_empty());
+            assert!(
+                path.iter()
+                    .all(|s| s.chars().all(|c| c.is_lowercase() || !c.is_alphabetic())),
+                "focus_path entries must be lowercase roles: {path:?}"
+            );
+        }
     }
 }

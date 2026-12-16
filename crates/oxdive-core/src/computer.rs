@@ -76,6 +76,14 @@ pub struct AxTree {
     /// Root node (typically the desktop or focused application).
     pub root: AxNode,
     /// Selector path to the focused node, when determinable.
+    ///
+    /// Entries are lowercased role names, root→focused — the same form
+    /// `AxSelector.path` consumes (ancestor-role subsequence), so a
+    /// populated path is valid selector input (`focus-path-encoding`
+    /// ADR). Legs report the deepest determinable prefix: element path
+    /// ideal, app-only segment when the element tier is
+    /// undeterminable; `None` only when nothing is determinable
+    /// (no focused app, headless, query failure).
     pub focus_path: Option<Vec<String>>,
 }
 

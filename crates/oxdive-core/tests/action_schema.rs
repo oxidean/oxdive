@@ -304,7 +304,11 @@ fn emitted_schema_requires_per_variant_fields() {
     assert!(arm_required("wait").contains(&"ms".to_string()));
     assert!(arm_required("key").contains(&"key".to_string()));
     assert!(arm_required("left_click").contains(&"target".to_string()));
-    assert!(arm_required("done").contains(&"summary".to_string()));
+    // WI-0020 (`done-wire-ergonomics` ADR): `summary` is wire-optional —
+    // a bare `{"action":"done"}` is valid. Pin the inverse: it must NOT
+    // appear in `required`, or strict-schema providers would reject the
+    // bare form we deliberately accept.
+    assert!(!arm_required("done").contains(&"summary".to_string()));
 }
 
 #[test]

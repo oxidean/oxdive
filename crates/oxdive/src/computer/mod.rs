@@ -27,6 +27,15 @@ use oxdive_core::action::{Action, AxSelector, Rect, Target};
 use oxdive_core::computer::{AxTree, Frame, FrameDiff, FrameFormat, Outcome, OutcomeData};
 use oxdive_core::{Error, Result};
 
+/// Normalize a leaf→root role chain into an `AxTree.focus_path`:
+/// reversed to root→leaf order and lowercased — the
+/// `focus-path-encoding` ADR's selector-compatible convention shared
+/// by every leg (AT-SPI, UIA, xa11y).
+pub(crate) fn roles_to_path(mut leaf_first: Vec<String>) -> Vec<String> {
+    leaf_first.reverse();
+    leaf_first.iter().map(|r| r.to_lowercase()).collect()
+}
+
 /// An event from the global input listener (`takeover-detection` ADR).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputEvent {
