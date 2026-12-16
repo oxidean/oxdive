@@ -101,7 +101,10 @@ pub struct Observation { pub frame: Option<Frame>, pub ax: Option<AxTree>,
                          pub displays: Vec<DisplayInfo>,
                          pub warnings: Vec<String> }
 pub struct Outcome { pub index: usize, pub ok: bool,
-                     pub error: Option<String>, pub diff: Option<FrameDiff> }
+                     pub error: Option<String>, pub diff: Option<FrameDiff>,
+                     pub data: Option<OutcomeData> }
+pub enum OutcomeData { Image { data_url: String, width: u32, height: u32 },
+                       Point { x: i32, y: i32 }, Text(String) }
 pub struct ComputerCaps { capture: bool, input_pointer: bool,
     input_keyboard: bool, ax: bool, overlay: bool, global_hotkey: bool }
 ```

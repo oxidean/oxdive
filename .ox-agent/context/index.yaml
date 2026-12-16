@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T13:28:10Z"
+generated_at: "2026-12-16T13:44:56Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -209,6 +209,18 @@ files:
       sha256: 8d576b15093cbcadda6131317e08793ed7419de80af086cc9e8374bf29144527
       bytes: 1983
       kind: decision
+    - path: context/decisions/perception-data-payload.md
+      sha256: 4aa7edcfa701ba492cccd7572a08cc3bf4f0ef7a916ac5e9b06b203d447058e1
+      bytes: 1526
+      kind: decision
+    - path: context/decisions/perception-degrade-semantics.md
+      sha256: cd85c066e3aad4d9d15e045e05089b446a3a9c4ca95a28fc4262613e1e2d27c2
+      bytes: 873
+      kind: decision
+    - path: context/decisions/perception-frame-delivery.md
+      sha256: 02b1e9b208f281c20d390935aa139f4729102c2af9495c8e9b4adc5f14ff6866
+      bytes: 1372
+      kind: decision
     - path: context/decisions/probe-degrade-observability.md
       sha256: 5a0dd1b8aa20ccb06deec3575a94c9d3439b132598abd70ce88112f1be6c5d89
       bytes: 775
@@ -391,8 +403,8 @@ files:
       bytes: 4960
       kind: spec
     - path: context/specs/foundations-module-layout-ci-lint-canonical-acti.md
-      sha256: 983b6765e7f23cb0a322535b675dcac270ab892311778bb3dc563e812a054d94
-      bytes: 9777
+      sha256: 7ba5bece2a17e86a4c9a2c2fe98f5dbd248cfd17585ff500055dbdd5c489531a
+      bytes: 9969
       kind: spec
       covers:
         - crates/**
@@ -443,6 +455,10 @@ files:
         - crates/oxdive/src/ui/bar/**
         - docs/release-secrets.md
         - packaging/gen-icons.sh
+    - path: context/specs/perception-screenshot-and-cursor-position-return.md
+      sha256: 33a1e0beddb9cf7735c44343f4abaa6d987bea5b7093d0b4bafbe61849a97b9a
+      bytes: 3491
+      kind: spec
     - path: context/specs/session-memory-custom-instructions-steering-poli.md
       sha256: 10aecf1b0cd2e6ea4dcd070b35837def2c08f675931c4bc7d195125f5cb70027
       bytes: 5003
