@@ -38,7 +38,9 @@ covers:
 6. Overlay — `OverlayBackend::MacPopup`: `WindowKind::PopUp` + transparent +
    click-through via `AppKitWindowHandle → NSView → window → setIgnoresMouseEvents`
    in `objc2-app-kit` typed calls under cfg(macos); `apply_click_through` gains the
-   macos arm. New cfg(macos) deps: `objc2`, `objc2-app-kit`, `objc2-foundation`.
+   macos arm. New cfg(macos) dep: `objc2-app-kit` (NSView/NSWindow features —
+   typed calls need nothing from raw `objc2`/`objc2-foundation`; dropped in
+   review fix).
 7. Un-gating — `#[cfg(any(target_os = "linux", target_os = "windows"))]` widens to
    `cfg(unix)` for `ui/` and session wiring where it means "desktop OS"; `HostComputer`
    + `session_overlay_backend` + `mcp` host arm gain cfg(macos) arms.
