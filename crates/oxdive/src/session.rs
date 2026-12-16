@@ -665,6 +665,9 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             event_stash,
             ..
         } = self;
+        // The review future is hoisted — recreating it per loop would
+        // drop a parked card/leak a stdin read on every stashed event.
+        let mut review = std::pin::pin!(ui.review(req));
         loop {
             tokio::select! {
                 biased;
@@ -672,7 +675,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     InputEvent::Chord(1) => return Err(ReviewHalt),
                     other => event_stash.push_back(other),
                 },
-                r = ui.review(req) => return Ok(r),
+                r = &mut review => return Ok(r),
             }
         }
     }
@@ -685,6 +688,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             event_stash,
             ..
         } = self;
+        let mut ask = std::pin::pin!(ui.ask(question));
         loop {
             tokio::select! {
                 biased;
@@ -692,7 +696,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     InputEvent::Chord(1) => return Err(ReviewHalt),
                     other => event_stash.push_back(other),
                 },
-                r = ui.ask(question) => return Ok(r),
+                r = &mut ask => return Ok(r),
             }
         }
     }
