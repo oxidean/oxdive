@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T02:45:01Z"
+generated_at: "2026-12-16T02:49:51Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -28,6 +28,10 @@ files:
     - path: context/decisions/approval-model.md
       sha256: 21523e9bba428928a01ffa36af87a5a8a15f47807f17ae3124ac5e5b66b65cc4
       bytes: 1710
+      kind: decision
+    - path: context/decisions/aur-package-shape.md
+      sha256: c2ae4d70bf2b4aa44eda158b0e1d3b870dd300db0c3d42abf5009823fb541cbc
+      bytes: 1143
       kind: decision
     - path: context/decisions/ax-resolution.md
       sha256: eb56538d1defae402896c05748b1ac2bf2c6c434142742f58b220e04298bd326
@@ -149,6 +153,10 @@ files:
       sha256: 8da01dcd9219b0e335e1fcd627a0f8e765ddb6b6548bea31af7100c92b2d83da
       bytes: 2092
       kind: decision
+    - path: context/decisions/onboarding-scope.md
+      sha256: f611171a7a969f63af4e34eccf46104d9560aeab517c7bd9b8951ff999358e8e
+      bytes: 1106
+      kind: decision
     - path: context/decisions/os-strategy.md
       sha256: 88ee0d66d5f2a141b5f0cef35e43d714ae11e1d7669ef28b9096af6d5dc5acf3
       bytes: 2731
@@ -165,9 +173,21 @@ files:
       sha256: 6f1c014b6759faa3c716d07c7b17b45769fcfc547e1413f783604d3da4d8933d
       bytes: 1311
       kind: decision
+    - path: context/decisions/packaging-engine.md
+      sha256: 8d576b15093cbcadda6131317e08793ed7419de80af086cc9e8374bf29144527
+      bytes: 1983
+      kind: decision
     - path: context/decisions/provider-spi.md
       sha256: 1c2197f5f1840d2c57e03a810675fb3e47d92195f9a0625a43d02fd2c9b504be
       bytes: 2949
+      kind: decision
+    - path: context/decisions/release-signing-posture.md
+      sha256: d900e659ee7caf78f8890955f6115b36edbfdcc81936192159bd719275ebae02
+      bytes: 1598
+      kind: decision
+    - path: context/decisions/release-workflow-topology.md
+      sha256: a30233b3c4645572fe0973c62edec4c68e270b6bd3379538f7fa8a4fabf4adf4
+      bytes: 1514
       kind: decision
     - path: context/decisions/results-channel.md
       sha256: ba057eae4adec779f64b0dc7c69e143de3d887bd798867f1ea393943320accbb
