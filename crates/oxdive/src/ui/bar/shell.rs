@@ -69,6 +69,16 @@ pub fn open_shell(
     events: Option<mpsc::Receiver<InputEvent>>,
 ) -> Result<ShellApp> {
     let bar = cx.new(|_| BarState::default());
+    // WI-0015: macOS grant hint — one warn line when critical TCC grants
+    // are missing at bar open (contract 6; not the deferred walkthrough).
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(hint) =
+            crate::doctor::grants_missing_hint(&crate::computer::macos::probe_grants())
+        {
+            bar.update(cx, |s, _| s.apply(crate::ui::UiOp::Warn(hint)));
+        }
+    }
     let (sink, sink_rx) = BarUiSink::channel();
 
     // UiOp drainer: channel → bar state (lives for app life).

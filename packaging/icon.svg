@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="56" fill="#16181d"/>
+  <!-- dive glyph: a cursor dropping in on a target ring -->
+  <circle cx="128" cy="96" r="52" fill="none" stroke="#3b4252" stroke-width="6" stroke-dasharray="10 14"/>
+  <circle cx="128" cy="96" r="30" fill="none" stroke="#525d76" stroke-width="5" stroke-dasharray="6 10"/>
+  <g transform="translate(96 108) rotate(14 32 60)">
+    <path d="M32 0 L32 92 L58 66 L74 112 L92 104 L76 60 L112 60 Z" fill="#7aa2f7"/>
+  </g>
+  <path d="M64 208 q32 -18 64 -8 q32 10 64 -8" fill="none" stroke="#3b4252" stroke-width="8" stroke-linecap="round"/>
+</svg>

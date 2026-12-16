@@ -146,7 +146,7 @@ impl MacComputer {
 
 /// Read the three TCC grants (`macos-permissions` ADR). Cheap,
 /// non-prompting preflights only — grant *requests* are WI-15 UX.
-fn probe_grants() -> GrantStatus {
+pub(crate) fn probe_grants() -> GrantStatus {
     GrantStatus {
         screen_recording: capture::screen_recording_granted(),
         // xa11y-macos's provider ctor checks AXIsProcessTrusted — the

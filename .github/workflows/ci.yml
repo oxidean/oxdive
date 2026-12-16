@@ -48,6 +48,25 @@ jobs:
       - run: cargo build --workspace
       - run: cargo doc -p oxdive-core --no-deps
 
+      # WI-0015 packaging smoke — real nfpm/PKGBUILD/shellcheck on a dummy
+      # payload, so every PR verifies the packaging surface without a
+      # release build (spec contract 7).
+      - name: packaging smoke
+        run: |
+          curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin nfpm
+          sudo apt-get install -y --no-install-recommends shellcheck
+          mkdir -p dist/staged /tmp/pkg-smoke
+          : > dist/staged/oxdive
+          for fmt in deb rpm archlinux; do
+            VERSION=0.0.0-smoke RELEASE_ARCH=amd64 \
+              nfpm pkg -f packaging/nfpm.yaml -p $fmt -t "/tmp/pkg-smoke/oxdive.$fmt"
+          done
+          bash packaging/gen-pkgbuild.sh 0.0.0 deadbeef /tmp/pkg-smoke
+          grep -q 'pkgver=0.0.0' /tmp/pkg-smoke/PKGBUILD
+          shellcheck -S error packaging/*.sh packaging/macos/*.sh
+          echo "packaging smoke ok"
+
   # Compile-only legs keep cfg-gated deps resolving before their
   # substrates exist (WI-0011 Windows, WI-0014 macOS). Not a support claim.
   check-windows:
@@ -100,3 +119,11 @@ jobs:
         run: cargo test --workspace
       - name: gated substrate tests (TCC-degrade asserts)
         run: OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive -- --ignored --test-threads 1
+      # WI-0015: plist lints + bundle.sh dry-run (no signing on CI).
+      - name: packaging smoke
+        run: |
+          sed 's/${VERSION}/0.0.0/' packaging/macos/Info.plist > /tmp/Info.plist
+          plutil -lint /tmp/Info.plist
+          mkdir -p dist
+          : > /tmp/oxdive-dummy
+          bash packaging/macos/bundle.sh /tmp/oxdive-dummy 0.0.0 --dry-run

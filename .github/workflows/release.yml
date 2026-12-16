@@ -1,0 +1,189 @@
+name: release
+
+# Tag v* publishes; workflow_dispatch dry_run exercises the whole pipeline
+# without gh-release/AUR side effects (release-workflow-topology ADR).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "dry-run version (e.g. 0.1.0)"
+        required: true
+      dry_run:
+        description: "skip gh release + AUR push"
+        type: boolean
+        default: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # AC7 — tag must equal the crate version; one source of truth.
+  version-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: resolve version
+        id: ver
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="${{ inputs.version }}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          CRATE=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(p["version"] for p in m["packages"] if p["name"]=="oxdive"))')
+          echo "tag version: $V — crate version: $CRATE"
+          if [ "$V" != "$CRATE" ]; then
+            echo "::error::tag v$V does not match crates/oxdive version $CRATE — bump Cargo.toml first"
+            exit 1
+          fi
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+
+  build-linux:
+    needs: version-check
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version-check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: system deps (mirror ci.yml linux leg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config clang libclang-dev \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxkbcommon-x11-dev libvulkan-dev \
+            libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
+            libegl-dev libgl-dev libgbm-dev \
+            libasound2-dev libdbus-1-dev
+      - run: cargo build --release --locked -p oxdive
+      - name: stage + tarball
+        run: |
+          mkdir -p dist/staged tarball/oxdive
+          cp target/release/oxdive dist/staged/oxdive
+          cp target/release/oxdive packaging/oxdive.desktop packaging/icon.png LICENSE tarball/oxdive/
+          tar -czf "dist/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -C tarball oxdive
+          ls -la dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: dist/*
+
+  build-windows:
+    needs: version-check
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version-check.outputs.version }}
+      WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked -p oxdive
+      - name: sign (only when cert creds exist — release-signing-posture ADR)
+        if: env.WINDOWS_CERT_PFX != ''
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
+          & signtool sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 target/release/oxdive.exe
+          Remove-Item cert.pfx
+      - name: zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/release/oxdive.exe, LICENSE -DestinationPath "dist/oxdive-${{ env.VERSION }}-x86_64-pc-windows-msvc.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: dist/*
+
+  build-macos:
+    needs: version-check
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version-check.outputs.version }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked -p oxdive
+      # bundle.sh self-selects: Developer ID codesign+notarytool+staple+dmg
+      # when the APPLE_* creds exist, else ad-hoc sign + zip.
+      - name: bundle + sign + notarize
+        run: bash packaging/macos/bundle.sh target/release/oxdive "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: dist/*
+
+  assemble:
+    needs: [version-check, build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version-check.outputs.version }}
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      AUR_KEY: ${{ secrets.AUR_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-artifacts"
+          path: dist/incoming
+          merge-multiple: true
+      - name: install nfpm
+        run: |
+          curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin nfpm
+      - name: nfpm packages
+        run: |
+          mkdir -p dist/staged dist/pkg
+          cp dist/incoming/staged/oxdive dist/staged/oxdive
+          RELEASE_ARCH=amd64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p deb -t "dist/pkg/oxdive_${VERSION}_amd64.deb"
+          RELEASE_ARCH=x86_64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p rpm -t "dist/pkg/oxdive-${VERSION}-1.x86_64.rpm"
+          RELEASE_ARCH=x86_64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p archlinux -t "dist/pkg/oxdive-${VERSION}-1-x86_64.pkg.tar.zst"
+      - name: checksums (+ optional GPG sign)
+        run: |
+          cp packaging/install.sh packaging/install.ps1 dist/
+          cd dist && sha256sum incoming/* pkg/* install.* | sed 's|incoming/||;s|pkg/||' > checksums.txt
+          cd ..
+          if [ -n "$GPG_PRIVATE_KEY" ]; then
+            echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+            gpg --batch --yes --detach-sign --armor dist/checksums.txt
+          fi
+      - name: render PKGBUILD
+        run: |
+          SHA=$(sha256sum "dist/incoming/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" | cut -d' ' -f1)
+          bash packaging/gen-pkgbuild.sh "$VERSION" "$SHA" dist/aur
+      - name: publish GitHub Release
+        if: github.ref_type == 'tag' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${VERSION}" \
+            --title "oxdive v${VERSION}" \
+            --generate-notes \
+            dist/incoming/* dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD
+      - name: publish AUR (oxdive-bin)
+        if: env.AUR_KEY != '' && github.ref_type == 'tag' && inputs.dry_run != true
+        run: |
+          mkdir -p ~/.ssh && echo "$AUR_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
+          git clone ssh://aur@aur.archlinux.org/oxdive-bin.git aur-repo
+          cp dist/aur/PKGBUILD dist/aur/.SRCINFO aur-repo/
+          cd aur-repo
+          git config user.name "oxidean-ci" && git config user.email "ci@oxidean.dev"
+          git add -A && git commit -m "oxdive-bin v${VERSION}" && git push
+      - name: dry-run summary
+        if: inputs.dry_run == true || github.ref_type != 'tag'
+        run: find dist -type f | sort

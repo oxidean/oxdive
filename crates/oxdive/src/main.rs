@@ -6,11 +6,12 @@ mod computer;
 /// Host substrate type — `detect()` + `input_events()`/`pointer_pos()`
 /// exist on both platform impls.
 #[cfg(target_os = "linux")]
-type HostComputer = computer::LinuxComputer;
+pub(crate) type HostComputer = computer::LinuxComputer;
 #[cfg(windows)]
-type HostComputer = computer::WindowsComputer;
+pub(crate) type HostComputer = computer::WindowsComputer;
 #[cfg(target_os = "macos")]
-type HostComputer = computer::MacComputer;
+pub(crate) type HostComputer = computer::MacComputer;
+mod doctor;
 mod instructions;
 mod mcp;
 mod memory;
@@ -64,6 +65,9 @@ fn main() {
         }
         Some("sessions") => {
             cmd_sessions(&args[1..]);
+        }
+        Some("doctor") => {
+            std::process::exit(doctor::cmd(&args[1..]));
         }
         _ => {
             // OXDIVE_PROBE=1 — print the detected substrate capabilities and

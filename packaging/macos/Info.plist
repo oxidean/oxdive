@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Oxdive</string>
+  <key>CFBundleDisplayName</key>
+  <string>Oxdive</string>
+  <key>CFBundleIdentifier</key>
+  <string>dev.oxidean.oxdive</string>
+  <key>CFBundleVersion</key>
+  <string>${VERSION}</string>
+  <key>CFBundleShortVersionString</key>
+  <string>${VERSION}</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleExecutable</key>
+  <string>oxdive</string>
+  <key>CFBundleIconFile</key>
+  <string>icon</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <!-- Required unconditionally: cpal's mic capture aborts when the usage
+       string is absent. Screen Recording/Accessibility/Input Monitoring
+       have no usage-string keys — macOS prompts are system-generated. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Oxdive uses the microphone for voice prompts when voice mode is enabled.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Oxdive sends synthetic input events as part of computer-use automation.</string>
+</dict>
+</plist>
