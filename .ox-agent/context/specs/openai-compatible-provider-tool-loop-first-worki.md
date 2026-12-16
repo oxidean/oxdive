@@ -39,9 +39,15 @@ fallback surface for now), voice (WI-12), Devin Cloud (WI-9).
 - `CompatSession { client: reqwest::Client, cfg, messages: Vec<Message>,
   events_tx, mode: Mode, streaming: bool, seq }`.
 - `Mode::{BatchedTools, PerActionTools, JsonPrompt}` — fixed at start by
-  `probe()`: minimal request w/ `tools[]` → parse response; per probe
-  matrix in `compat-tool-surface.md`. Probe result emitted as
-  `Event::Chunk(format!("mode: {:?}", mode))` + `Status(Listening)`.
+  `probe()`: a classified retry ladder (WI-0017, see
+  `context/decisions/compat-probe-ladder.md`) — required attempt →
+  fallback minus `tool_choice` on 4xx → bounded backoff on
+  transport/5xx → `ProbeOutcome{mode, reason, pinned}`. Degrades
+  suffix the reason on the mode chunk; `extra["tool_mode"]`
+  (`auto|toolcalls|jsonprompt`) pins the mode and skips the probe
+  (compat-tool-mode-override.md). Result emitted as
+  `Event::Chunk(format!("mode: {:?}{}", mode, suffix))` +
+  `Status(Listening)`; `mode: probing…` chunks precede retries.
 - `prompt(Prompt)`: appends `role:"tool"` msgs for each `results` entry
   (`{tool_call_id: call_id, content: summary-or-error}`), then a `user`
   msg `{text + observation parts}`; issues the completion; translates
@@ -64,7 +70,7 @@ function{name, arguments}}`, `ChatResponse{choices[.{message,finish_
 reason}]}`, `StreamChunk{choices[.{delta{content?,tool_calls?},
 finish_reason?}]}`, `ToolDelta{index, id?, function{name?,arguments?}}`.
 `base_url` default per provider_id; `extra["api_key_env"]` (default
-`OPENAI_API_KEY`) → `Authorization: Bearer`; `extra["headers"]` map →
+`OPENAI_API_KEY`) → `Authorization: *** `extra["headers"]` map →
 custom headers (LiteLLM virtual-key setups); `extra["vision"]`,
 `extra["temperature"]`, `extra["max_tokens"]`, `extra["max_turns"]`,
 `extra["max_context_chars"]`.
