@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T13:52:52Z"
+generated_at: "2026-12-16T14:21:28Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -28,6 +28,10 @@ files:
     - path: context/decisions/approval-model.md
       sha256: 21523e9bba428928a01ffa36af87a5a8a15f47807f17ae3124ac5e5b66b65cc4
       bytes: 1710
+      kind: decision
+    - path: context/decisions/atspi-focus-strategy.md
+      sha256: c783065f971f2d59d56f5c19cd20e46a7b669e16788fb687e21264516d160b1c
+      bytes: 1418
       kind: decision
     - path: context/decisions/aur-package-shape.md
       sha256: c2ae4d70bf2b4aa44eda158b0e1d3b870dd300db0c3d42abf5009823fb541cbc
@@ -117,6 +121,18 @@ files:
       sha256: 5909aec5bb26c298f482c7920a22ecac005a5019f7c9e73bb0bc5b4331d41f6f
       bytes: 2720
       kind: decision
+    - path: context/decisions/focus-path-encoding.md
+      sha256: 5cbb54eb4347d9099376280006f75c4bb583348077e7358214d11a471cc37b1b
+      bytes: 1143
+      kind: decision
+    - path: context/decisions/focus-path-granularity.md
+      sha256: cda1bc563fde620b50ea0b178a3205d3eb2363f907e331b67b5f409d99e1dc90
+      bytes: 935
+      kind: decision
+    - path: context/decisions/focus-query-composition.md
+      sha256: 8482aa55bbd62b37dbf9e7c6b5f7b4dbdefc954610871de73ef22ddf93ddc2a1
+      bytes: 928
+      kind: decision
     - path: context/decisions/frame-diff.md
       sha256: 0750f54a471e69474800d8ef7dc0f3b751470991018d5fd72bcff5d730d04dec
       bytes: 972
@@ -168,6 +184,10 @@ files:
     - path: context/decisions/macos-clickthrough.md
       sha256: 5ea5839b5d19465ba11c236497438b3d5c73c291621f14b0e29a8d09e50e4e5c
       bytes: 1136
+      kind: decision
+    - path: context/decisions/macos-focus-depth.md
+      sha256: 3797eba3a4065766c956917bd3eb9fcd2eb742bc78b7f1261d084ef9bef52026
+      bytes: 880
       kind: decision
     - path: context/decisions/macos-permissions.md
       sha256: 78dcb0fec281a12b121f4bf30f235bd2c8e2550513468f69842cda9097585bd3
@@ -336,6 +356,10 @@ files:
     - path: context/specs/README.md
       sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
       bytes: 2212
+      kind: spec
+    - path: context/specs/accessibility-focus-path-tracking-on-all-three-l.md
+      sha256: acd5b4aae725ce1039067a6453f55a964b69220048cce49015c8364f79fca0ed
+      bytes: 4244
       kind: spec
     - path: context/specs/acp-provider-mcp-computer-tools-server.md
       sha256: 3a3732d4c58c2fe3b5e10f031825b8b79eff0f5d828749c9245a31a6d681a5e5

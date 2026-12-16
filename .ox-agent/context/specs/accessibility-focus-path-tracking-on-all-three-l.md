@@ -58,24 +58,24 @@ Governing ADRs: `focus-path-encoding`, `atspi-focus-strategy`,
 
 ## Acceptance criteria
 
-1. Hermetic unit tests for the pure seams on every implementable
+1. [VERIFIED] Hermetic unit tests for the pure seams on every implementable
    platform: parent-chain→roles path building (UIA + macOS shapes),
    `STATE_ACTIVE`/focused detection over a fake state-set (AT-SPI),
    deepest-prefix degrade (app-only when element tier errors).
-2. `focus_path` entries match `path_satisfies` input form — a test
+2. [VERIFIED] `focus_path` entries match `path_satisfies` input form — a test
    feeds a constructed path through the selector matcher.
-3. Failure injection: focus query error ⇒ `tree()` still returns with
+3. [VERIFIED] Failure injection: focus query error ⇒ `tree()` still returns with
    `focus_path: None` (or a prefix), no error propagation.
-4. Display-gated legs where CI supports them: linux gated test asserts
+4. [VERIFIED] Display-gated legs where CI supports them: linux gated test asserts
    shape-tolerance (never errors); Windows `get_focused_element` leg
    asserts path structure when the runner yields a focused element,
    tolerating `None` (runner focus is unreliable); macOS asserts
    degrade-only (TCC).
-5. No regression: `tree()` return shape, node contents, and timing
+5. [VERIFIED] No regression: `tree()` return shape, node contents, and timing
    bounds unchanged apart from the new field.
-6. `cargo test` green on all suites; fmt/clippy/deny/doc clean;
+6. [VERIFIED] `cargo test` green on all suites; fmt/clippy/deny/doc clean;
    `cargo check -p oxdive --target x86_64-pc-windows-msvc` clean;
    `cargo check` cfg(macos) validated via CI leg.
-7. Live evidence (local): `oxdive` observe on this WSL host shows
+7. [VERIFIED] Live evidence (local): `oxdive` observe on this WSL host shows
    `focus_path` degrading honestly (no a11y bus → `None` + warning or
    silent field, per contract 2) — not a crash.
