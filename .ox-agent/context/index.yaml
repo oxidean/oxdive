@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T13:44:56Z"
+generated_at: "2026-12-16T13:52:52Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -89,6 +89,10 @@ files:
       sha256: 68f34a554fa4c6c359ce83d72284bae4097a92ffe4de106632cf0552db8e7530
       bytes: 2869
       kind: decision
+    - path: context/decisions/done-wire-ergonomics.md
+      sha256: 1b0d545e122562f982608f206911e8cd3cff5b5f5ba767e0ce696833a56b86d3
+      bytes: 958
+      kind: decision
     - path: context/decisions/e2e-ci-layout.md
       sha256: 759a25094f54dbd74acdd29171385022cbf3d2022ee65e46710243c73acbfe1a
       bytes: 992
@@ -140,6 +144,10 @@ files:
     - path: context/decisions/guide-null-input.md
       sha256: d08e6ee45809e218563ff093a2806df690572f911d5f019de141b4b92586f651
       bytes: 972
+      kind: decision
+    - path: context/decisions/jsonprompt-schema-enumeration.md
+      sha256: 79623b40880b8c254f416a991fa8017f35f789fa6e7b40e21e2e776e922c3043
+      bytes: 1058
       kind: decision
     - path: context/decisions/language-and-ui.md
       sha256: 75941af681bc9aa163c7fefdfa335f4bfbfc1dacdfa84618e4fd5e03be32a871
@@ -357,6 +365,10 @@ files:
         - crates/oxdive/src/main.rs
         - .github/workflows/ci.yml
         - .ox-agent/context/standards/tech-stack.md
+    - path: context/specs/compat-jsonprompt-schema-communication-and-done.md
+      sha256: 29147045f6bc1a2b587f200ea2e66050528650b164de11023cb0bf431170dd03
+      bytes: 2311
+      kind: spec
     - path: context/specs/compat-provider-resilient-tool-mode-probe.md
       sha256: 6b0e35e22af8f1067910be6369d69936a712c714291d3b607bd1f9dc8839430a
       bytes: 4264

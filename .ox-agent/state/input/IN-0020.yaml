@@ -1,0 +1,15 @@
+schema_version: 1
+request_id: IN-0020
+work_item_id: WI-0020
+run_id: run_1797429158986_9f9e4b
+kind: decision
+question: Ship WI-0020? JsonPrompt models now see the action set (enumeration in the system prompt), bare done works, unknown variants name themselves. All ACs + gates green; rollback is a single revert.
+options:
+    - ship
+    - hold
+status: answered
+answer: ship
+created_by: ox-agent
+answered_by: jesse
+created_at: "2026-12-16T13:52:44Z"
+answered_at: "2026-12-16T13:52:46Z"
