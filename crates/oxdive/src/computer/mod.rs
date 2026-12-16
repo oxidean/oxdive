@@ -24,7 +24,7 @@ pub use linux::LinuxComputer;
 
 use async_trait::async_trait;
 use oxdive_core::action::{Action, AxSelector, Rect, Target};
-use oxdive_core::computer::{AxTree, Frame, FrameDiff, Outcome};
+use oxdive_core::computer::{AxTree, Frame, FrameDiff, FrameFormat, Outcome, OutcomeData};
 use oxdive_core::{Error, Result};
 
 /// An event from the global input listener (`takeover-detection` ADR).
@@ -199,20 +199,58 @@ fn point_in(r: &Rect, x: i32, y: i32) -> bool {
 
 /// Compose an `Outcome` for one executed action; attaches a bbox diff
 /// when the capture leg produced consecutive frames.
-fn outcome(index: usize, r: Result<()>, diff: Option<FrameDiff>) -> Outcome {
+fn outcome(
+    index: usize,
+    r: Result<()>,
+    diff: Option<FrameDiff>,
+    data: Option<OutcomeData>,
+) -> Outcome {
     match r {
         Ok(()) => Outcome {
             index,
             ok: true,
             error: None,
             diff,
+            data,
         },
         Err(e) => Outcome {
             index,
             ok: false,
             error: Some(e.to_string()),
             diff,
+            data: None,
         },
+    }
+}
+
+/// Encode a frame as a `data:image/png;base64` URL for the wire —
+/// raw RGBA legs are PNG-encoded here. Shared by the observation
+/// serializer and the WI-0019 pulled-screenshot payload.
+pub(crate) fn frame_data_url(f: &Frame) -> String {
+    use base64::Engine;
+    match f.format {
+        FrameFormat::Png => {
+            format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(&f.data)
+            )
+        }
+        FrameFormat::Rgba => {
+            // Encode raw RGBA → PNG for the wire.
+            let png = image::RgbaImage::from_raw(f.width, f.height, f.data.to_vec())
+                .and_then(|img| {
+                    let mut buf = std::io::Cursor::new(Vec::new());
+                    image::DynamicImage::ImageRgba8(img)
+                        .write_to(&mut buf, image::ImageFormat::Png)
+                        .ok()?;
+                    Some(buf.into_inner())
+                })
+                .unwrap_or_default();
+            format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(png)
+            )
+        }
     }
 }
 

@@ -235,13 +235,64 @@ impl Computer for MacComputer {
         };
         let mut outcomes = Vec::with_capacity(batch.actions.len());
         for (i, action) in batch.actions.iter().enumerate() {
-            let resolved = resolve_action(self.ax.as_deref(), &displays, action).await;
-            let r = match (&self.input, resolved) {
-                (_, Err(e)) => Err(e),
-                (None, _) => Err(oxdive_core::Error::Unsupported(
-                    "input leg unavailable (Accessibility not granted)".into(),
-                )),
-                (Some(input), Ok(a)) => input.act(&a).await,
+            // WI-0019: perception actions are substrate-level — they
+            // never reach input.act(). Each yields (result, datum).
+            let (r, data) = match action {
+                oxdive_core::action::Action::CursorPosition => match &self.input {
+                    Some(input) => match input.pointer_pos() {
+                        Some((x, y)) => (Ok(()), Some(OutcomeData::Point { x, y })),
+                        _ => (
+                            Err(oxdive_core::Error::Unsupported(
+                                "pointer position unavailable".into(),
+                            )),
+                            None,
+                        ),
+                    },
+                    None => (
+                        Err(oxdive_core::Error::Unsupported(
+                            "pointer position unavailable".into(),
+                        )),
+                        None,
+                    ),
+                },
+                oxdive_core::action::Action::Screenshot => match &self.capture {
+                    Some(c) => match c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await {
+                        Ok(Some(f)) => (
+                            Ok(()),
+                            Some(OutcomeData::Image {
+                                data_url: super::frame_data_url(&f),
+                                width: f.width,
+                                height: f.height,
+                            }),
+                        ),
+                        Ok(None) => (
+                            Err(oxdive_core::Error::Unsupported(
+                                "capture unavailable".into(),
+                            )),
+                            None,
+                        ),
+                        Err(e) => (Err(e), None),
+                    },
+                    None => (
+                        Err(oxdive_core::Error::Unsupported(
+                            "capture unavailable".into(),
+                        )),
+                        None,
+                    ),
+                },
+                _ => {
+                    let resolved = resolve_action(self.ax.as_deref(), &displays, action).await;
+                    (
+                        match (&self.input, resolved) {
+                            (_, Err(e)) => Err(e),
+                            (None, _) => Err(oxdive_core::Error::Unsupported(
+                                "input leg unavailable (Accessibility not granted)".into(),
+                            )),
+                            (Some(input), Ok(a)) => input.act(&a).await,
+                        },
+                        None,
+                    )
+                }
             };
             let diff = match (&r, &self.capture) {
                 (Ok(()), Some(c)) => {
@@ -252,7 +303,7 @@ impl Computer for MacComputer {
                 }
                 _ => None,
             };
-            outcomes.push(outcome(i, r, diff));
+            outcomes.push(outcome(i, r, diff, data));
         }
         Ok(outcomes)
     }

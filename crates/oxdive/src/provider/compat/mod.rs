@@ -16,7 +16,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::{FutureExt, StreamExt};
 use oxdive_core::action::Action;
-use oxdive_core::computer::{AxTree, Frame, FrameFormat, Observation};
+use oxdive_core::computer::{AxTree, Observation};
 use oxdive_core::provider::{Event, Provider, Session, SessionCfg, SessionStatus};
 use oxdive_core::{Error, Result};
 use tokio::sync::{Mutex, mpsc};
@@ -437,6 +437,16 @@ impl CompatSession {
         }
         // results → role:"tool" replies keyed by call_id when the result
         // names a pending call; FIFO positional otherwise.
+        // WI-0019: perception payloads collected from this round's
+        // results ride the user turn (tool messages are text-only on
+        // most compat endpoints).
+        let turn_data: Vec<oxdive_core::computer::OutcomeData> = prompt
+            .results
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .flat_map(|r| r.data.iter().cloned())
+            .collect();
         if let Some(results) = prompt.results {
             for r in results {
                 let id = match_pending(&mut sh.pending_calls, &r.call_id);
@@ -455,6 +465,7 @@ impl CompatSession {
             &prompt.text,
             prompt.observation.as_ref(),
             self.cfg.vision,
+            &turn_data,
         ));
         let size = history::compact(&mut sh.messages, &self.cfg.history);
         if size > self.cfg.history.max_context_chars {
@@ -580,14 +591,19 @@ impl Session for CompatSession {
     }
 }
 
-fn user_message(text: &str, obs: Option<&Observation>, vision: bool) -> ChatMessage {
+fn user_message(
+    text: &str,
+    obs: Option<&Observation>,
+    vision: bool,
+    data: &[oxdive_core::computer::OutcomeData],
+) -> ChatMessage {
     let mut parts = vec![Part::text(text.to_string())];
     if let Some(o) = obs {
         if let Some(ax) = &o.ax {
             parts.push(Part::text(format!("[accessibility-tree]\n{}", ax_text(ax))));
         }
         if vision && let Some(f) = &o.frame {
-            parts.push(Part::image(frame_data_url(f)));
+            parts.push(Part::image(crate::computer::frame_data_url(f)));
         }
         // WI-0018: degrade notes reach the model — a blind model
         // should know it's blind and fall back to AX.
@@ -595,39 +611,37 @@ fn user_message(text: &str, obs: Option<&Observation>, vision: bool) -> ChatMess
             parts.push(Part::text(format!("[warnings]\n{}", o.warnings.join("\n"))));
         }
     }
+    // WI-0019: pulled perception data rides the user turn — tool
+    // messages are text-only on most compat endpoints, and this is
+    // the channel obs frames already use.
+    for d in data {
+        match d {
+            oxdive_core::computer::OutcomeData::Image {
+                data_url,
+                width,
+                height,
+            } => {
+                if vision {
+                    parts.push(Part::image(data_url.clone()));
+                } else {
+                    parts.push(Part::text(format!(
+                        "[screenshot] captured (PNG {width}x{height}) — frame omitted, vision off"
+                    )));
+                }
+            }
+            oxdive_core::computer::OutcomeData::Point { x, y } => {
+                parts.push(Part::text(format!("[cursor-position] x={x}, y={y}")));
+            }
+            oxdive_core::computer::OutcomeData::Text(t) => {
+                parts.push(Part::text(t.clone()));
+            }
+        }
+    }
     ChatMessage::user_parts(parts)
 }
 
 fn ax_text(ax: &AxTree) -> String {
     serde_json::to_string(ax).unwrap_or_else(|_| "{}".into())
-}
-
-fn frame_data_url(f: &Frame) -> String {
-    use base64::Engine;
-    match f.format {
-        FrameFormat::Png => {
-            format!(
-                "data:image/png;base64,{}",
-                base64::engine::general_purpose::STANDARD.encode(&f.data)
-            )
-        }
-        FrameFormat::Rgba => {
-            // Encode raw RGBA → PNG for the wire.
-            let png = image::RgbaImage::from_raw(f.width, f.height, f.data.to_vec())
-                .and_then(|img| {
-                    let mut buf = std::io::Cursor::new(Vec::new());
-                    image::DynamicImage::ImageRgba8(img)
-                        .write_to(&mut buf, image::ImageFormat::Png)
-                        .ok()?;
-                    Some(buf.into_inner())
-                })
-                .unwrap_or_default();
-            format!(
-                "data:image/png;base64,{}",
-                base64::engine::general_purpose::STANDARD.encode(png)
-            )
-        }
-    }
 }
 
 /// What `handle_assistant` decided for the round.

@@ -110,6 +110,32 @@ pub struct Observation {
     pub warnings: Vec<String>,
 }
 
+/// Data a perception action returns — pull-perception payload
+/// (WI-0019). Primitives only: `TurnResult` already serializes, so
+/// nothing here may force `Frame`/`Bytes` derive cascades.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OutcomeData {
+    /// Pulled frame — pre-encoded data-url + dims (PNG).
+    Image {
+        /// `data:image/png;base64,...` payload.
+        data_url: String,
+        /// Width in physical px.
+        width: u32,
+        /// Height in physical px.
+        height: u32,
+    },
+    /// Agent-cursor position in canonical coords.
+    Point {
+        /// X coordinate.
+        x: i32,
+        /// Y coordinate.
+        y: i32,
+    },
+    /// Free-text datum.
+    Text(String),
+}
+
 /// Per-action result of an [`Computer::act`] batch call.
 #[derive(Debug)]
 pub struct Outcome {
@@ -121,6 +147,8 @@ pub struct Outcome {
     pub error: Option<String>,
     /// Post-action screen diff, when the backend captured one.
     pub diff: Option<FrameDiff>,
+    /// Pulled datum for perception actions (WI-0019).
+    pub data: Option<OutcomeData>,
 }
 
 /// What a backend actually supports — the honest-degradation contract.

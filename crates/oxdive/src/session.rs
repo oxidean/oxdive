@@ -595,6 +595,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     index,
                     ok: o,
                     error,
+                    data,
                     ..
                 } => {
                     let orig = label(*index);
@@ -605,6 +606,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         Some(e) => format!("#{orig}: error {e}"),
                         None => format!("#{orig}: ok"),
                     });
+                    // WI-0019: perception payloads ride the result.
+                    if let Some(d) = data {
+                        acc.data.push(d.clone());
+                    }
                 }
                 ExecRecord::Control { index, action } => match action {
                     Action::Done { summary } => *done = Some(summary.clone()),
@@ -658,6 +663,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
 struct TurnAcc {
     parts: Vec<String>,
     ok: bool,
+    data: Vec<oxdive_core::computer::OutcomeData>,
 }
 
 impl TurnAcc {
@@ -665,6 +671,7 @@ impl TurnAcc {
         Self {
             parts: Vec::new(),
             ok: true,
+            data: Vec::new(),
         }
     }
 }
@@ -676,6 +683,7 @@ impl TurnAcc {
             ok: self.ok,
             error: None,
             summary: self.parts.join(", "),
+            data: self.data,
         }
     }
 }
@@ -1392,6 +1400,53 @@ mod degrade_tests {
         assert!(
             chunks.iter().any(|c| c.contains("recovered")),
             "recovery chunk: {chunks:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod perception_tests {
+    //! WI-0019 AC3 — Outcome.data reaches Prompt.results[i].data.
+    use super::*;
+    use oxdive_core::computer::{Outcome, OutcomeData};
+    use oxdive_core::fake::FakeOverlay;
+
+    #[tokio::test]
+    async fn perception_data_reaches_result() {
+        let fake = oxdive_core::fake::FakeComputer::new();
+        fake.push_act_outcomes(vec![Outcome {
+            index: 0,
+            ok: true,
+            error: None,
+            diff: None,
+            data: Some(OutcomeData::Point { x: 42, y: 24 }),
+        }]);
+        let (sess, j) = crate::testkit::ScriptedSession::new(vec![vec![
+            crate::testkit::batch(vec![oxdive_core::action::Action::CursorPosition]),
+            crate::testkit::batch(vec![oxdive_core::action::Action::Done {
+                summary: "done".into(),
+            }]),
+        ]]);
+        let (ui, _uj) = crate::testkit::ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake,
+            FakeOverlay::new(),
+            Box::new(sess),
+            SessionInput::default(),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        let status = lo.run("check cursor").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        // Second prompt carries the perception datum.
+        let data = j.result_data.lock().unwrap();
+        assert!(
+            data.iter()
+                .flatten()
+                .any(|d| matches!(d, OutcomeData::Point { x: 42, y: 24 })),
+            "prompt result_data: {data:?}"
         );
     }
 }

@@ -11,7 +11,9 @@ use detect::{SessionKind, SessionProbe};
 
 use async_trait::async_trait;
 use oxdive_core::action::ActionBatch;
-use oxdive_core::computer::{Computer, ComputerCaps, Frame, Observation, ObserveHint, Outcome};
+use oxdive_core::computer::{
+    Computer, ComputerCaps, Frame, Observation, ObserveHint, Outcome, OutcomeData,
+};
 use oxdive_core::{Error, Result};
 use tokio::sync::Mutex;
 
@@ -168,24 +170,57 @@ impl Computer for LinuxComputer {
         };
         let mut out = Vec::with_capacity(batch.actions.len());
         for (i, action) in batch.actions.iter().enumerate() {
-            let r = match action {
+            // WI-0019: perception actions are substrate-level — they
+            // never reach input.act(). Each yields (result, datum).
+            let (r, data) = match action {
                 // Wait is substrate-level — no input leg needed.
                 oxdive_core::action::Action::Wait { ms } => {
                     tokio::time::sleep(std::time::Duration::from_millis(*ms)).await;
-                    Ok(())
+                    (Ok(()), Some(OutcomeData::Text(format!("waited {ms}ms"))))
                 }
-                _ => match &self.input {
-                    Some(input) => {
-                        // Resolve targets to global-coord Points before
-                        // dispatch — legs receive already-resolved coords
-                        // and resolution errors land on this outcome.
-                        match resolve_action(self.ax.as_deref(), &displays, action).await {
-                            Ok(resolved) => input.act(&resolved).await,
-                            Err(e) => Err(e),
-                        }
-                    }
-                    None => Err(Error::Unsupported("no input leg".into())),
+                oxdive_core::action::Action::CursorPosition => match &self.input {
+                    Some(input) => match input.pointer_pos() {
+                        Some((x, y)) => (Ok(()), Some(OutcomeData::Point { x, y })),
+                        None => (
+                            Err(Error::Unsupported("pointer position unavailable".into())),
+                            None,
+                        ),
+                    },
+                    None => (
+                        Err(Error::Unsupported("pointer position unavailable".into())),
+                        None,
+                    ),
                 },
+                oxdive_core::action::Action::Screenshot => match &self.capture {
+                    Some(c) => match c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await {
+                        Ok(Some(f)) => (
+                            Ok(()),
+                            Some(OutcomeData::Image {
+                                data_url: super::frame_data_url(&f),
+                                width: f.width,
+                                height: f.height,
+                            }),
+                        ),
+                        Ok(None) => (Err(Error::Unsupported("capture unavailable".into())), None),
+                        Err(e) => (Err(e), None),
+                    },
+                    None => (Err(Error::Unsupported("capture unavailable".into())), None),
+                },
+                _ => (
+                    match &self.input {
+                        Some(input) => {
+                            // Resolve targets to global-coord Points before
+                            // dispatch — legs receive already-resolved coords
+                            // and resolution errors land on this outcome.
+                            match resolve_action(self.ax.as_deref(), &displays, action).await {
+                                Ok(resolved) => input.act(&resolved).await,
+                                Err(e) => Err(e),
+                            }
+                        }
+                        None => Err(Error::Unsupported("no input leg".into())),
+                    },
+                    None,
+                ),
             };
             // FrameDiff per action (frame-diff ADR): capture+delta vs
             // last-seen frame; a capture failure degrades to diff None,
@@ -197,7 +232,7 @@ impl Computer for LinuxComputer {
                 },
                 None => None,
             };
-            out.push(outcome(i, r, diff));
+            out.push(outcome(i, r, diff, data));
             if out.last().is_some_and(|o| !o.ok) {
                 break; // stop at first failure — later actions may depend on it
             }
@@ -432,5 +467,181 @@ mod degrade_tests {
             .await
             .expect_err("sole requested channel failed");
         assert!(err.to_string().contains("capture failed"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod perception_tests {
+    //! WI-0019 AC1/AC2/AC5 — perception actions return real data or an
+    //! honest ok:false.
+    use super::*;
+    use detect::Compositor;
+    use oxdive_core::action::{ActionBatch, SCHEMA_VERSION};
+    use oxdive_core::computer::DisplayInfo;
+
+    struct PosInput; // pointer at (42, 24)
+    #[async_trait]
+    impl Input for PosInput {
+        async fn act(&self, _: &oxdive_core::action::Action) -> Result<()> {
+            Ok(())
+        }
+        fn pointer_pos(&self) -> Option<(i32, i32)> {
+            Some((42, 24))
+        }
+    }
+
+    struct NoPosInput; // leg present, position unreadable
+    #[async_trait]
+    impl Input for NoPosInput {
+        async fn act(&self, _: &oxdive_core::action::Action) -> Result<()> {
+            Ok(())
+        }
+        fn pointer_pos(&self) -> Option<(i32, i32)> {
+            None
+        }
+    }
+
+    struct ShotCapture; // emits one RGBA frame
+    #[async_trait]
+    impl Capture for ShotCapture {
+        fn displays(&self) -> Result<Vec<DisplayInfo>> {
+            Ok(vec![DisplayInfo {
+                id: 0,
+                bounds: oxdive_core::action::Rect {
+                    x: 0,
+                    y: 0,
+                    w: 2,
+                    h: 2,
+                },
+                scale: 1.0,
+                primary: true,
+            }])
+        }
+        async fn frame(&self, _: u32) -> Result<Option<Frame>> {
+            Ok(Some(Frame {
+                display_id: 0,
+                width: 2,
+                height: 2,
+                format: oxdive_core::computer::FrameFormat::Rgba,
+                data: bytes::Bytes::from_static(&[0u8; 16]),
+            }))
+        }
+    }
+
+    fn computer(capture: Option<Box<dyn Capture>>, input: Option<Box<dyn Input>>) -> LinuxComputer {
+        LinuxComputer {
+            capture,
+            input,
+            events: None,
+            ax: None,
+            last_frames: Mutex::new(Vec::new()),
+            probe: SessionProbe {
+                kind: SessionKind::X11,
+                compositor: Compositor::NotWayland,
+                has_session_bus: false,
+            },
+        }
+    }
+
+    fn batch(actions: Vec<oxdive_core::action::Action>) -> ActionBatch {
+        ActionBatch {
+            schema_version: SCHEMA_VERSION,
+            actions,
+        }
+    }
+
+    /// AC1 — cursor_position returns the real pointer coords.
+    #[tokio::test]
+    async fn cursor_position_returns_point() {
+        let c = computer(None, Some(Box::new(PosInput)));
+        let out = c
+            .act(&batch(vec![oxdive_core::action::Action::CursorPosition]))
+            .await
+            .unwrap();
+        assert!(out[0].ok);
+        assert!(
+            matches!(out[0].data, Some(OutcomeData::Point { x: 42, y: 24 })),
+            "data: {:?}",
+            out[0].data
+        );
+    }
+
+    /// AC1 — pointer_pos() None → honest ok:false.
+    #[tokio::test]
+    async fn cursor_position_unavailable_errors() {
+        let c = computer(None, Some(Box::new(NoPosInput)));
+        let out = c
+            .act(&batch(vec![oxdive_core::action::Action::CursorPosition]))
+            .await
+            .unwrap();
+        assert!(!out[0].ok);
+        assert!(out[0].data.is_none());
+        assert!(
+            out[0]
+                .error
+                .as_deref()
+                .unwrap_or("")
+                .contains("unavailable"),
+            "{:?}",
+            out[0].error
+        );
+    }
+
+    /// AC2 — screenshot returns an Image datum (data-url + dims).
+    #[tokio::test]
+    async fn screenshot_returns_image() {
+        let c = computer(Some(Box::new(ShotCapture)), None);
+        let out = c
+            .act(&batch(vec![oxdive_core::action::Action::Screenshot]))
+            .await
+            .unwrap();
+        assert!(out[0].ok, "{:?}", out[0].error);
+        match &out[0].data {
+            Some(OutcomeData::Image {
+                data_url,
+                width,
+                height,
+            }) => {
+                assert!(data_url.starts_with("data:image/png;base64,"), "{data_url}");
+                assert_eq!((*width, *height), (2, 2));
+            }
+            other => panic!("expected Image datum: {other:?}"),
+        }
+    }
+
+    /// AC2 — no capture leg → honest ok:false.
+    #[tokio::test]
+    async fn screenshot_no_capture_errors() {
+        let c = computer(None, Some(Box::new(PosInput)));
+        let out = c
+            .act(&batch(vec![oxdive_core::action::Action::Screenshot]))
+            .await
+            .unwrap();
+        assert!(!out[0].ok);
+        assert!(
+            out[0]
+                .error
+                .as_deref()
+                .unwrap_or("")
+                .contains("capture unavailable"),
+            "{:?}",
+            out[0].error
+        );
+    }
+
+    /// AC5 — wait stays ok:true and reports elapsed text.
+    #[tokio::test]
+    async fn wait_reports_elapsed() {
+        let c = computer(None, Some(Box::new(PosInput)));
+        let out = c
+            .act(&batch(vec![oxdive_core::action::Action::Wait { ms: 1 }]))
+            .await
+            .unwrap();
+        assert!(out[0].ok);
+        assert!(
+            matches!(&out[0].data, Some(OutcomeData::Text(t)) if t.contains("waited")),
+            "{:?}",
+            out[0].data
+        );
     }
 }

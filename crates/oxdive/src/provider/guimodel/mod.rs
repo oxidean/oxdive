@@ -706,6 +706,7 @@ Action: click(point='<point>50 40</point>')"),
                         ok: true,
                         error: None,
                         summary: "clicked".into(),
+                        data: Vec::new(),
                     }])
                 },
             })

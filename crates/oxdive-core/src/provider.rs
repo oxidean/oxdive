@@ -48,6 +48,11 @@ pub struct TurnResult {
     pub error: Option<String>,
     /// Short human-readable summary the provider can inline.
     pub summary: String,
+    /// Pulled perception data, when batch actions produced any
+    /// (WI-0019 — `screenshot`/`cursor_position`). One TurnResult
+    /// covers a whole provider batch, so this is a Vec.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<crate::computer::OutcomeData>,
 }
 
 /// Session lifecycle state surfaced to the UI.

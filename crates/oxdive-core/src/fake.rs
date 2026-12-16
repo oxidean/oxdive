@@ -137,6 +137,7 @@ impl Computer for FakeComputer {
                     ok: true,
                     error: None,
                     diff: None,
+                    data: None,
                 })
                 .collect()),
         }

@@ -21,6 +21,9 @@ pub enum ExecRecord {
         error: Option<String>,
         /// Post-action screen diff the backend returned, if any.
         diff: Option<FrameDiff>,
+        /// Pulled perception datum, when the action produced one
+        /// (WI-0019).
+        data: Option<crate::computer::OutcomeData>,
     },
     /// A control-plane action (`AskUser`, `Done`) — never sent to the
     /// substrate; the session loop consumes it.
@@ -147,6 +150,7 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
                         ok: false,
                         error: Some("unknown action variant — tolerated, not executable".into()),
                         diff: None,
+                        data: None,
                     });
                 }
                 // RequestPermission is always consequential (held above).
@@ -192,12 +196,14 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
                         error,
                         diff,
                         index: _,
+                        data,
                     } = outcome;
                     slots[idx[pos]] = Some(ExecRecord::Executed {
                         index: idx[pos],
                         ok,
                         error,
                         diff,
+                        data,
                     });
                 }
                 // Missing outcomes → fail-safe error records, not a panic.
@@ -207,6 +213,7 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
                         ok: false,
                         error: Some("substrate returned no outcome for this action".into()),
                         diff: None,
+                        data: None,
                     });
                 }
             }
@@ -218,6 +225,7 @@ impl<C: Computer, O: Overlay> Executor<C, O> {
                         ok: false,
                         error: Some(msg.clone()),
                         diff: None,
+                        data: None,
                     });
                 }
             }
@@ -232,12 +240,14 @@ fn record(index: usize, r: Result<()>) -> ExecRecord {
             ok: true,
             error: None,
             diff: None,
+            data: None,
         },
         Err(e) => ExecRecord::Executed {
             index,
             ok: false,
             error: Some(e.to_string()),
             diff: None,
+            data: None,
         },
     }
 }

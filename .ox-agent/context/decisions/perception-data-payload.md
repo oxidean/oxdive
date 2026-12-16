@@ -8,7 +8,10 @@ Status: accepted 2026-12-16 (WI-0019 brainstorming).
 
 ```rust
 pub enum OutcomeData {
-    Frame(Frame),
+    /// Pulled frame — pre-encoded data-url + dims (PNG).
+    /// Primitives only: `TurnResult` already serializes, so the
+    /// payload must not force `Frame`/`Bytes` derive cascades.
+    Image { data_url: String, width: u32, height: u32 },
     Point { x: i32, y: i32 },
     Text(String),
 }
@@ -26,6 +29,10 @@ output legible; `Text` leaves room for future data actions.
   `Observation` per action is the wrong (push) channel.
 - `TurnResult` already serializes — the payload reaches both compat
   tool modes and ACP through the existing results channel.
+- `Image` carries a pre-encoded data-url rather than `Frame`: `Frame`
+  has no serde derives and raw `Bytes` would serialize as a giant
+  array — the image part wants a data-url anyway. The substrate
+  base64-encodes once (PNG legs already emit PNG).
 
 ## Rejected
 

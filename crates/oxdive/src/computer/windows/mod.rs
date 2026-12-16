@@ -189,23 +189,56 @@ impl Computer for WindowsComputer {
         };
         let mut out = Vec::with_capacity(batch.actions.len());
         for (i, action) in batch.actions.iter().enumerate() {
-            let r = match action {
+            // WI-0019: perception actions are substrate-level — they
+            // never reach input.act(). Each yields (result, datum).
+            let (r, data) = match action {
                 // Wait is substrate-level — no input leg needed.
                 oxdive_core::action::Action::Wait { ms } => {
                     tokio::time::sleep(std::time::Duration::from_millis(*ms)).await;
-                    Ok(())
+                    (Ok(()), Some(OutcomeData::Text(format!("waited {ms}ms"))))
                 }
-                _ => match &self.input {
-                    Some(input) => {
-                        // Resolve targets to global-coord Points before
-                        // dispatch — legs receive already-resolved coords.
-                        match resolve_action(self.ax.as_deref(), &displays, action).await {
-                            Ok(resolved) => input.act(&resolved).await,
-                            Err(e) => Err(e),
-                        }
-                    }
-                    None => Err(Error::Unsupported("no input leg".into())),
+                oxdive_core::action::Action::CursorPosition => match &self.input {
+                    Some(input) => match input.pointer_pos() {
+                        Some((x, y)) => (Ok(()), Some(OutcomeData::Point { x, y })),
+                        _ => (
+                            Err(Error::Unsupported("pointer position unavailable".into())),
+                            None,
+                        ),
+                    },
+                    None => (
+                        Err(Error::Unsupported("pointer position unavailable".into())),
+                        None,
+                    ),
                 },
+                oxdive_core::action::Action::Screenshot => match &self.capture {
+                    Some(c) => match c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await {
+                        Ok(Some(f)) => (
+                            Ok(()),
+                            Some(OutcomeData::Image {
+                                data_url: super::frame_data_url(&f),
+                                width: f.width,
+                                height: f.height,
+                            }),
+                        ),
+                        Ok(None) => (Err(Error::Unsupported("capture unavailable".into())), None),
+                        Err(e) => (Err(e), None),
+                    },
+                    None => (Err(Error::Unsupported("capture unavailable".into())), None),
+                },
+                _ => (
+                    match &self.input {
+                        Some(input) => {
+                            // Resolve targets to global-coord Points before
+                            // dispatch — legs receive already-resolved coords.
+                            match resolve_action(self.ax.as_deref(), &displays, action).await {
+                                Ok(resolved) => input.act(&resolved).await,
+                                Err(e) => Err(e),
+                            }
+                        }
+                        None => Err(Error::Unsupported("no input leg".into())),
+                    },
+                    None,
+                ),
             };
             // FrameDiff per action (frame-diff ADR): capture+delta vs
             // last-seen frame; a capture failure degrades to diff None.
@@ -216,7 +249,7 @@ impl Computer for WindowsComputer {
                 },
                 None => None,
             };
-            out.push(outcome(i, r, diff));
+            out.push(outcome(i, r, diff, data));
             if out.last().is_some_and(|o| !o.ok) {
                 break; // stop at first failure — later actions may depend on it
             }

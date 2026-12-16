@@ -373,7 +373,9 @@ impl Input for PortalInput {
                     .map_err(pe)?;
                 }
             }
-            Action::CursorPosition | Action::Screenshot | Action::Wait { .. } => {}
+            // Perception actions are intercepted at substrate act() —
+            // a dispatch here is a misroute; they fall to Unsupported.
+            Action::Wait { .. } => {}
             _ => {
                 return Err(Error::Unsupported(format!(
                     "action {action:?} not an input action"

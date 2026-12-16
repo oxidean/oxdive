@@ -29,6 +29,9 @@ pub struct Journal {
     /// Observation facts per prompt — parallel to `prompts` (same order,
     /// same count). The e2e suite's real-frame assertion surface.
     pub observations: Mutex<Vec<ObsFacts>>,
+    /// Perception data per prompt's results — parallel to `prompts`
+    /// (WI-0019 assertion surface).
+    pub result_data: Mutex<Vec<Vec<oxdive_core::computer::OutcomeData>>>,
     /// Steer texts the loop forwarded.
     pub steers: Mutex<Vec<String>>,
     /// Whether `cancel()` was invoked.
@@ -93,16 +96,19 @@ impl Session for ScriptedSession {
                 has_ax: o.ax.is_some(),
             })
             .unwrap_or_default();
-        let summaries = p
+        let (summaries, data): (Vec<String>, Vec<Vec<oxdive_core::computer::OutcomeData>>) = p
             .results
             .unwrap_or_default()
             .into_iter()
-            .map(|r| r.summary)
-            .collect();
+            .map(|r| (r.summary, r.data))
+            .unzip();
         {
             let mut j = self.journal.prompts.lock().unwrap();
             j.push((p.text.clone(), summaries));
             self.journal.observations.lock().unwrap().push(facts);
+            let mut flat = Vec::new();
+            flat.extend(data.into_iter().flatten());
+            self.journal.result_data.lock().unwrap().push(flat);
         }
         // Pop under the guard, drop it, then send — a guard held across
         // .await makes the future non-Send.

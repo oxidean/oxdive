@@ -150,6 +150,7 @@ async fn results_become_tool_messages_echoing_call_id() {
                 ok: true,
                 error: None,
                 summary: "waited".into(),
+                data: Vec::new(),
             }]),
         })
         .await
@@ -1013,7 +1014,7 @@ fn user_message_carries_warnings_part() {
         displays: Vec::new(),
         warnings: vec!["capture failed: xcb protocol error".into()],
     };
-    let msg = super::user_message("next", Some(&obs), false);
+    let msg = super::user_message("next", Some(&obs), false, &[]);
     let Some(super::wire::Content::Parts(parts)) = msg.content else {
         panic!("user message must be parts-array");
     };
@@ -1024,4 +1025,43 @@ fn user_message_carries_warnings_part() {
         )),
         "missing [warnings] part: {parts:?}"
     );
+}
+
+/// AC4 — pulled perception data becomes content parts: Image → image
+/// part when vision, text note when not; Point → text part.
+#[test]
+fn user_message_carries_perception_data() {
+    use super::wire::{Content, Part};
+    use oxdive_core::computer::OutcomeData;
+    let data = vec![
+        OutcomeData::Image {
+            data_url: "data:image/png;base64,AAAA".into(),
+            width: 2,
+            height: 2,
+        },
+        OutcomeData::Point { x: 42, y: 24 },
+    ];
+    // vision on → image part + cursor text
+    let msg = super::user_message("next", None, true, &data);
+    let Some(Content::Parts(parts)) = msg.content else {
+        panic!("expected parts");
+    };
+    assert!(
+        parts.iter().any(|p| matches!(p, Part::ImageUrl { .. })),
+        "missing image part: {parts:?}"
+    );
+    assert!(parts.iter().any(|p| matches!(
+        p,
+        Part::Text { text } if text.contains("cursor-position")
+    )));
+    // vision off → image degrades to a text note, cursor still text
+    let msg = super::user_message("next", None, false, &data);
+    let Some(Content::Parts(parts)) = msg.content else {
+        panic!("expected parts");
+    };
+    assert!(!parts.iter().any(|p| matches!(p, Part::ImageUrl { .. })));
+    assert!(parts.iter().any(|p| matches!(
+        p,
+        Part::Text { text } if text.starts_with("[screenshot] captured")
+    )));
 }
