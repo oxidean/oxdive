@@ -8,30 +8,57 @@ use super::super::{ActuationLog, Input};
 use super::detect::{Compositor, SessionProbe};
 use super::portal::PortalInput;
 
+/// Input-leg candidates in try order (`wayland-leg-ladder` ADR).
+/// Portal legs never report `pointer_pos` — RemoteDesktop has no
+/// pointer-position query; that's a platform limit, not a defect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputLeg {
+    /// enigo wayland backend (wlr virtual-pointer/keyboard).
+    Wlr,
+    /// XDG RemoteDesktop portal — needs a session bus.
+    Portal,
+}
+
+/// Which legs to try for (compositor, bus), in order — pure table so
+/// the matrix is hermetically testable. Portal always requires a bus;
+/// unknown compositors may still carry wlr protocols (niri, river…),
+/// so `Other` tries wlr first.
+pub fn input_ladder(compositor: Compositor, has_bus: bool) -> &'static [InputLeg] {
+    const WLR: &[InputLeg] = &[InputLeg::Wlr];
+    const WLR_PORTAL: &[InputLeg] = &[InputLeg::Wlr, InputLeg::Portal];
+    const PORTAL: &[InputLeg] = &[InputLeg::Portal];
+    const NONE: &[InputLeg] = &[];
+    match (compositor, has_bus) {
+        (Compositor::Wlroots, true) | (Compositor::Other, true) => WLR_PORTAL,
+        (Compositor::Wlroots, false) | (Compositor::Other, false) => WLR,
+        (Compositor::Gnome, true) | (Compositor::Kde, true) => PORTAL,
+        _ => NONE,
+    }
+}
+
 /// Pick the Wayland input leg for the probed compositor. `log` is
 /// the shared actuation record (unused on portal-only paths — no raw
 /// listener exists there).
 pub fn pick_input(probe: &SessionProbe, log: ActuationLog) -> Option<Box<dyn Input>> {
-    match probe.compositor {
-        Compositor::Wlroots => WlrInput::new(log)
-            .map(|i| Box::new(i) as Box<dyn Input>)
-            .map_err(|e| tracing::warn!("wlr input leg unavailable: {e}"))
-            .ok(),
-        Compositor::Gnome | Compositor::Kde | Compositor::Other => {
-            // Portal first (generic); on Other wlroots compositors the
-            // wlr leg may still work — try portal, it's the documented
-            // best-effort path per the ADR. No session bus = no portal.
-            if !probe.has_session_bus {
-                tracing::warn!("no session bus — portal input leg absent");
-                return None;
-            }
-            PortalInput::new()
-                .map(|i| Box::new(i) as Box<dyn Input>)
-                .map_err(|e| tracing::warn!("portal input leg unavailable: {e}"))
-                .ok()
+    for leg in input_ladder(probe.compositor, probe.has_session_bus) {
+        let built: Result<Box<dyn Input>> = match leg {
+            InputLeg::Wlr => WlrInput::new(log.clone()).map(|i| Box::new(i) as _),
+            InputLeg::Portal => PortalInput::new().map(|i| Box::new(i) as _),
+        };
+        match built {
+            Ok(i) => return Some(i),
+            Err(e) => tracing::warn!("{leg:?} input leg unavailable: {e}"),
         }
-        Compositor::NotWayland => None,
     }
+    if matches!(
+        probe.compositor,
+        Compositor::Wlroots | Compositor::Gnome | Compositor::Kde | Compositor::Other
+    ) && !probe.has_session_bus
+        && input_ladder(probe.compositor, true).contains(&InputLeg::Portal)
+    {
+        tracing::warn!("no session bus — portal input leg absent");
+    }
+    None
 }
 
 /// enigo `wayland`-feature input — the `wayland_display` setting steers
@@ -58,5 +85,34 @@ impl Input for WlrInput {
 
     fn pointer_pos(&self) -> Option<(i32, i32)> {
         self.inner.pointer_pos()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ladder_table() {
+        // Wlroots: wlr first, portal fallback only with a bus.
+        assert_eq!(
+            input_ladder(Compositor::Wlroots, true),
+            &[InputLeg::Wlr, InputLeg::Portal]
+        );
+        assert_eq!(input_ladder(Compositor::Wlroots, false), &[InputLeg::Wlr]);
+        // GNOME/KDE: portal only, and only with a bus.
+        for c in [Compositor::Gnome, Compositor::Kde] {
+            assert_eq!(input_ladder(c, true), &[InputLeg::Portal]);
+            assert!(input_ladder(c, false).is_empty());
+        }
+        // Other: wlr-first then portal — unknown wlroots-family
+        // compositors (niri, river) carry wlr protocols.
+        assert_eq!(
+            input_ladder(Compositor::Other, true),
+            &[InputLeg::Wlr, InputLeg::Portal]
+        );
+        assert_eq!(input_ladder(Compositor::Other, false), &[InputLeg::Wlr]);
+        // X11: no wayland legs at all.
+        assert!(input_ladder(Compositor::NotWayland, true).is_empty());
     }
 }

@@ -61,10 +61,20 @@ impl LinuxComputer {
                 .map(|h| Box::new(h) as Box<dyn InputEvents>)
                 .map_err(|e| tracing::warn!("x11 input-events leg unavailable: {e}"))
                 .ok(),
-            SessionKind::Wayland => portal::PortalInputEvents::new()
-                .map(|h| Box::new(h) as Box<dyn InputEvents>)
-                .map_err(|e| tracing::warn!("portal input-events leg unavailable: {e}"))
-                .ok(),
+            SessionKind::Wayland => {
+                // `wayland-leg-ladder` ADR: portal legs need a session
+                // bus — without one the leg is absent and the
+                // `global_hotkey` cap honestly reports false.
+                if !probe.has_session_bus {
+                    tracing::warn!("no session bus — portal input-events leg absent");
+                    None
+                } else {
+                    portal::PortalInputEvents::new()
+                        .map(|h| Box::new(h) as Box<dyn InputEvents>)
+                        .map_err(|e| tracing::warn!("portal input-events leg unavailable: {e}"))
+                        .ok()
+                }
+            }
         };
         // AT-SPI is session-agnostic (D-Bus) — lazy connect; presence of
         // the leg means "we will try", caps.ax reports bus reachability
@@ -373,6 +383,38 @@ mod display_tests {
                 "focus_path entries must be lowercase roles: {path:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod leg_gate_tests {
+    //! WI-0025 — portal legs gate on the session bus so cap flags stay
+    //! honest (wayland-leg-ladder ADR).
+    use super::*;
+    use detect::Compositor;
+
+    fn wayland_probe(bus: bool) -> SessionProbe {
+        SessionProbe {
+            kind: SessionKind::Wayland,
+            compositor: Compositor::Gnome,
+            has_session_bus: bus,
+        }
+    }
+
+    #[test]
+    fn events_leg_absent_without_bus() {
+        let c = LinuxComputer::from_probe(wayland_probe(false));
+        assert!(!c.capabilities().global_hotkey);
+        assert!(c.events.is_none());
+    }
+
+    #[test]
+    fn events_leg_present_with_bus() {
+        let c = LinuxComputer::from_probe(wayland_probe(true));
+        // Portal legs are "mechanism exists" — consent unknown until
+        // first use; presence with a bus is the honest cap.
+        assert!(c.capabilities().global_hotkey);
+        assert!(c.events.is_some());
     }
 }
 
