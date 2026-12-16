@@ -207,7 +207,7 @@ impl Computer for MacComputer {
         };
         let mut outcomes = Vec::with_capacity(batch.actions.len());
         for (i, action) in batch.actions.iter().enumerate() {
-            let resolved = resolve_action(self.ax.as_deref(), action, &displays).await;
+            let resolved = resolve_action(self.ax.as_deref(), &displays, action).await;
             let r = match (&self.input, resolved) {
                 (_, Err(e)) => Err(e),
                 (None, _) => Err(oxdive_core::Error::Unsupported(

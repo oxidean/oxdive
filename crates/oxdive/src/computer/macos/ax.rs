@@ -36,10 +36,10 @@ const TREE_BUDGET: usize = 400;
 
 impl Xa11yAx {
     pub fn new() -> Result<Self> {
-        let provider = xa11y::create_provider().map_err(|e| {
+        let provider = xa11y::provider().map_err(|e| {
             Error::Unsupported(format!(
                 "Accessibility not granted ({e}). {}",
-                xa11y::accessibility_grant_instructions()
+                xa11y_macos::accessibility_grant_instructions()
             ))
         })?;
         Ok(Self { provider })
@@ -128,7 +128,7 @@ impl Ax for Xa11yAx {
                 .iter()
                 .map(|a| {
                     budget = budget.saturating_sub(1);
-                    to_axnode(a, provider.as_ref(), 0, &mut budget, true)
+                    to_axnode(a, provider.as_ref(), 0, &mut budget)
                 })
                 .collect();
             Ok(AxTree {

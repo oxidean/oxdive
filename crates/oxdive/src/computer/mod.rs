@@ -24,7 +24,7 @@ pub use linux::LinuxComputer;
 
 use async_trait::async_trait;
 use oxdive_core::action::{Action, AxSelector, Rect, Target};
-use oxdive_core::computer::{AxTree, ComputerCaps, Frame, FrameDiff, Outcome};
+use oxdive_core::computer::{AxTree, Frame, FrameDiff, Outcome};
 use oxdive_core::{Error, Result};
 
 /// An event from the global input listener (`takeover-detection` ADR).
@@ -502,9 +502,9 @@ struct Legs {
 }
 
 #[cfg(any(target_os = "linux", windows))]
-impl From<Legs> for ComputerCaps {
+impl From<Legs> for oxdive_core::computer::ComputerCaps {
     fn from(l: Legs) -> Self {
-        ComputerCaps {
+        oxdive_core::computer::ComputerCaps {
             capture: l.capture,
             input_pointer: l.input_pointer,
             input_keyboard: l.input_keyboard,

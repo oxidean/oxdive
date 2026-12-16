@@ -71,7 +71,7 @@ impl Capture for MacCapture {
             display_id,
             width: img.width(),
             height: img.height(),
-            format: FrameFormat::Rgba8,
+            format: FrameFormat::Rgba,
             data: Bytes::from(img.into_raw()),
         }))
     }

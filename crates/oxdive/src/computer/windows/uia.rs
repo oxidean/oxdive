@@ -268,10 +268,11 @@ fn resolve_in(aut: &uiautomation::UIAutomation, sel: &AxSelector) -> Result<Rect
             .as_deref()
             .map(|p| path_satisfies(p, ancestors))
             .unwrap_or(true);
-        if here_ok && matches(el, sel) {
-            if let Some(b) = bounds_of(el) {
-                return Some(b);
-            }
+        if here_ok
+            && matches(el, sel)
+            && let Some(b) = bounds_of(el)
+        {
+            return Some(b);
         }
         ancestors.push(role_of(el));
         let mut child = walker.get_first_child(el).ok();
