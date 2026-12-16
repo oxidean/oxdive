@@ -127,7 +127,9 @@ jobs:
   # macOS toolchain. TCC grants are unobtainable under SIP, so
   # OXDIVE_TEST_DISPLAY runs assert the caps-false degrade path.
   check-macos-native:
-    runs-on: macos-15
+    # pinned to the newest GA image; macos-latest aliases it. If the
+    # arm64 pool sheds queued jobs (observed 2026-12), fall back to macos-15.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
