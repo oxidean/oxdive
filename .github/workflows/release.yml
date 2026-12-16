@@ -183,9 +183,14 @@ jobs:
           bash packaging/gen-pkgbuild.sh "$VERSION" "$SHA" dist/aur
       - name: render source-build PKGBUILD
         run: |
-          # The tag tarball is generated when the tag lands — fetch and
-          # hash it in-job (source-build-pkgbuild ADR).
-          curl -sSfL "https://github.com/oxidean/oxdive/archive/refs/tags/v${VERSION}.tar.gz" -o /tmp/oxdive-src.tar.gz
+          # Tag builds hash the tag tarball; dry-runs hash the dispatched
+          # commit's tarball — no tag exists yet on workflow_dispatch.
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            SRC_URL="https://github.com/oxidean/oxdive/archive/refs/tags/v${VERSION}.tar.gz"
+          else
+            SRC_URL="https://github.com/oxidean/oxdive/archive/${{ github.sha }}.tar.gz"
+          fi
+          curl -sSfL "$SRC_URL" -o /tmp/oxdive-src.tar.gz
           SRC_SHA=$(sha256sum /tmp/oxdive-src.tar.gz | cut -d' ' -f1)
           bash packaging/gen-pkgbuild-src.sh "$VERSION" "$SRC_SHA" dist/aur-src
           # Distinct asset name — both PKGBUILDs would collide as "PKGBUILD".
