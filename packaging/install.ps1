@@ -5,8 +5,12 @@ $repo = 'oxidean/oxdive'
 $ver = $env:OXDIVE_VERSION
 $target = 'x86_64-pc-windows-msvc'
 
-if ($ver) { $url = "https://github.com/$repo/releases/download/v$ver/oxdive-$ver-$target.zip" }
-else      { $url = "https://github.com/$repo/releases/latest/download/oxdive-$target.zip" }
+# Assets are versioned — resolve the latest tag to build a real URL.
+if (-not $ver) {
+  $rel = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
+  $ver = $rel.tag_name -replace '^v',''
+}
+$url = "https://github.com/$repo/releases/download/v$ver/oxdive-$ver-$target.zip"
 
 $tmp = New-Item -ItemType Directory -Force -Path (Join-Path $env:TEMP "oxdive-install")
 $zip = Join-Path $tmp 'oxdive.zip'

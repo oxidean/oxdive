@@ -76,7 +76,7 @@ pub fn open_shell(
         if let Some(hint) =
             crate::doctor::grants_missing_hint(&crate::computer::macos::probe_grants())
         {
-            bar.update(cx, |s, _| s.apply(crate::ui::UiOp::Warn(hint)));
+            bar.update(cx, |s, _| s.warn_line(&hint));
         }
     }
     let (sink, sink_rx) = BarUiSink::channel();

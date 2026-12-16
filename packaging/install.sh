@@ -13,11 +13,14 @@ case "$(uname -sm)" in
   *) echo "unsupported: $(uname -sm) (macOS: use the .dmg; Windows: install.ps1)" >&2; exit 1 ;;
 esac
 
+# Assets are versioned — resolve the latest tag to build a real URL.
 if [ "$VER" = latest ]; then
-  URL="https://github.com/${REPO}/releases/latest/download/oxdive-${T}.tar.gz"
-else
-  URL="https://github.com/${REPO}/releases/download/v${VER}/oxdive-${VER}-${T}.tar.gz"
+  TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
+    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')"
+  [ -n "$TAG" ] || { echo "could not resolve latest release tag" >&2; exit 1; }
+  VER="${TAG#v}"
 fi
+URL="https://github.com/${REPO}/releases/download/v${VER}/oxdive-${VER}-${T}.tar.gz"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 echo "downloading $URL"

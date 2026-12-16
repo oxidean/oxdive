@@ -341,17 +341,23 @@ pub fn cmd(args: &[String]) -> i32 {
     let report = render(&OsProbe);
     print!("{}", report.to_text());
     if open {
-        let urls = report.open_urls();
-        if urls.is_empty() {
-            println!("nothing to open — no missing grants with panes");
-        }
-        for url in urls {
-            if let Err(e) = ProcessOpener.open(&url) {
-                eprintln!("open {url}: {e}");
-            }
-        }
+        open_report(&report, &ProcessOpener);
     }
     report.exit_code()
+}
+
+/// `--open` plumbing — split from `cmd` so tests drive an injected opener
+/// end-to-end (spec contract AC4).
+pub fn open_report(report: &Report, opener: &dyn Opener) {
+    let urls = report.open_urls();
+    if urls.is_empty() {
+        println!("nothing to open — no missing grants with panes");
+    }
+    for url in urls {
+        if let Err(e) = opener.open(&url) {
+            eprintln!("open {url}: {e}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -456,6 +462,42 @@ mod tests {
         let h = missing_hint(1).unwrap();
         assert!(h.contains("oxdive doctor"));
         assert!(missing_hint(2).is_some());
+    }
+
+    #[test]
+    fn open_report_drives_injected_opener() {
+        struct Rec(RefCell<Vec<String>>);
+        impl Opener for Rec {
+            fn open(&self, url: &str) -> std::io::Result<()> {
+                self.0.borrow_mut().push(url.to_string());
+                Ok(())
+            }
+        }
+        let p = FakeProbe {
+            rows: vec![
+                Row {
+                    name: "Screen Recording".into(),
+                    state: RowState::Missing,
+                    critical: true,
+                    remediation: Some("grant it".into()),
+                    url: Some("x-apple.systempreferences:test".into()),
+                },
+                Row {
+                    name: "ax".into(),
+                    state: RowState::Ok,
+                    critical: false,
+                    remediation: None,
+                    url: Some("x-apple.systempreferences:should-not-open".into()),
+                },
+            ],
+        };
+        let report = render(&p);
+        let rec = Rec(RefCell::new(vec![]));
+        open_report(&report, &rec);
+        assert_eq!(
+            rec.0.borrow().as_slice(),
+            ["x-apple.systempreferences:test"]
+        );
     }
 
     #[test]

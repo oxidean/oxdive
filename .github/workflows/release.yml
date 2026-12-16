@@ -92,9 +92,16 @@ jobs:
         if: env.WINDOWS_CERT_PFX != ''
         shell: pwsh
         run: |
+          # signtool isn't on PATH — resolve the newest SDK's copy.
+          $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          if (-not $st) { throw "signtool.exe not found under Windows Kits" }
           [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
-          & signtool sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 target/release/oxdive.exe
-          Remove-Item cert.pfx
+          try {
+            & $st.FullName sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 target/release/oxdive.exe
+            if ($LASTEXITCODE -ne 0) { throw "signtool exited $LASTEXITCODE" }
+          } finally {
+            Remove-Item cert.pfx -ErrorAction SilentlyContinue
+          }
       - name: zip
         shell: pwsh
         run: |
@@ -131,6 +138,8 @@ jobs:
   assemble:
     needs: [version-check, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       VERSION: ${{ needs.version-check.outputs.version }}
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -156,7 +165,11 @@ jobs:
       - name: checksums (+ optional GPG sign)
         run: |
           cp packaging/install.sh packaging/install.ps1 dist/
-          cd dist && sha256sum incoming/* pkg/* install.* | sed 's|incoming/||;s|pkg/||' > checksums.txt
+          cd dist
+          # -type f: incoming/ also holds the staged/ dir from linux-artifacts.
+          find incoming -mindepth 1 -maxdepth 1 -type f -exec sha256sum {} + \
+            | sed 's|incoming/||' > checksums.txt
+          sha256sum pkg/* install.* | sed 's|pkg/||' >> checksums.txt
           cd ..
           if [ -n "$GPG_PRIVATE_KEY" ]; then
             echo "$GPG_PRIVATE_KEY" | gpg --batch --import
@@ -171,17 +184,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Explicit globs — incoming/ contains the staged/ dir which gh
+          # would reject (and which must not ship anyway).
           gh release create "v${VERSION}" \
             --title "oxdive v${VERSION}" \
             --generate-notes \
-            dist/incoming/* dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD
+            dist/incoming/*.tar.gz dist/incoming/*.zip dist/incoming/*.dmg \
+            dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD
       - name: publish AUR (oxdive-bin)
         if: env.AUR_KEY != '' && github.ref_type == 'tag' && inputs.dry_run != true
         run: |
           mkdir -p ~/.ssh && echo "$AUR_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
           ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
-          git clone ssh://aur@aur.archlinux.org/oxdive-bin.git aur-repo
+          # AUR creates the repo on first authenticated push — clone fails
+          # until it exists, so fall back to init.
+          git clone ssh://aur@aur.archlinux.org/oxdive-bin.git aur-repo || \
+            (git init aur-repo && cd aur-repo && git remote add origin ssh://aur@aur.archlinux.org/oxdive-bin.git && cd ..)
           cp dist/aur/PKGBUILD dist/aur/.SRCINFO aur-repo/
           cd aur-repo
           git config user.name "oxidean-ci" && git config user.email "ci@oxidean.dev"

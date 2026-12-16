@@ -59,7 +59,7 @@ jobs:
           mkdir -p dist/staged /tmp/pkg-smoke
           : > dist/staged/oxdive
           for fmt in deb rpm archlinux; do
-            VERSION=0.0.0-smoke RELEASE_ARCH=amd64 \
+            VERSION=0.0.0 RELEASE_ARCH=amd64 \
               nfpm pkg -f packaging/nfpm.yaml -p $fmt -t "/tmp/pkg-smoke/oxdive.$fmt"
           done
           bash packaging/gen-pkgbuild.sh 0.0.0 deadbeef /tmp/pkg-smoke

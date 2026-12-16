@@ -2,9 +2,10 @@
 # Render PKGBUILD.template + emit .SRCINFO for AUR publish.
 # Usage: gen-pkgbuild.sh <version-no-v> <tarball-sha256> <outdir>
 set -euo pipefail
-cd "$(dirname "$0")"
 VERSION="$1"; SHA256="$2"; OUT="${3:-.}"
-mkdir -p "$OUT"
+# Resolve OUT against the CALLER's cwd before cd'ing into packaging/.
+mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"
+cd "$(dirname "$0")"
 
 # sed not envsubst — gettext isn't guaranteed on macOS runners.
 sed -e "s/\${VERSION}/$VERSION/g" -e "s/\${SHA256}/$SHA256/g" \
@@ -28,7 +29,7 @@ pkgbase = oxdive-bin
 	depends = libglvnd
 	provides = oxdive
 	conflicts = oxdive
-	source = oxdive-bin-${VERSION}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/oxidean/oxdive/releases/download/v${VERSION}/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz
+	source = oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/oxidean/oxdive/releases/download/v${VERSION}/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz
 	sha256sums = ${SHA256}
 
 pkgname = oxdive-bin
