@@ -137,7 +137,7 @@ pub(crate) fn act_kind(et: &rdev::EventType) -> Option<ActKind> {
 impl RdevInputEvents {
     /// Explicit-chords constructor — platforms pick their own modifier
     /// table (macos-chords ADR: Cmd replaces Ctrl on macOS).
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(target_os = "macos")]
     pub fn new_with_chords(chords: Vec<Chord>, log: ActuationLog) -> Result<Self> {
         Ok(Self { chords, log })
     }
@@ -152,7 +152,9 @@ impl RdevInputEvents {
 
     /// Input Monitoring probe — attempts a synchronous `CGEventTap`
     /// creation; `Err` = grant absent (`macos-permissions` ADR). The
-    /// probe tap is dropped immediately; no runloop needed.
+    /// probe tap is dropped immediately; no runloop needed. Caveat:
+    /// this measures tap *creation*, not event delivery — a tap can
+    /// create but deliver nothing in rare post-grant states.
     #[cfg(target_os = "macos")]
     pub fn macos_tap_available() -> bool {
         use core_graphics::event::{

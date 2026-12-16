@@ -37,7 +37,6 @@ raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.13", features = ["xfixes", "shape"] }
-xa11y = "0.16"
 atspi = { version = "0.30", features = ["connection", "proxies", "zbus"] }
 # default-features=false required: its `tokio` default conflicts with
 # gpui's `async-io`. Runtime comes via gpui; we add the portal modules.
@@ -56,9 +55,7 @@ wl-cast = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 xa11y = "0.16"
 core-graphics = "0.25"
-objc2 = "0.6"
-objc2-app-kit = "0.3"
-objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", features = ["NSView", "NSWindow"] }
 
 [target.'cfg(windows)'.dependencies]
 uiautomation = "0.26"

@@ -653,9 +653,10 @@ Action: click(point='<point>50 40</point>')"),
         .unwrap();
         let mut paused = false;
         for _ in 0..2 {
-            match next_ev(&mut rx2).await {
-                Event::Status(oxdive_core::provider::SessionStatus::Paused) => paused = true,
-                _ => {}
+            if let Event::Status(oxdive_core::provider::SessionStatus::Paused) =
+                next_ev(&mut rx2).await
+            {
+                paused = true;
             }
         }
         assert!(paused);
@@ -785,9 +786,10 @@ Action: click(point='<point>50 40</point>')"),
         .unwrap();
         let mut pauses = 0;
         for _ in 0..2 {
-            match next_ev(&mut rx).await {
-                Event::Status(oxdive_core::provider::SessionStatus::Paused) => pauses += 1,
-                _ => {}
+            if let Event::Status(oxdive_core::provider::SessionStatus::Paused) =
+                next_ev(&mut rx).await
+            {
+                pauses += 1;
             }
         }
         assert_eq!(pauses, 1);
@@ -795,9 +797,10 @@ Action: click(point='<point>50 40</point>')"),
         s.steer("you are logged in now".into()).await.unwrap();
         let mut second = false;
         for _ in 0..2 {
-            match next_ev(&mut rx).await {
-                Event::Status(oxdive_core::provider::SessionStatus::Paused) => second = true,
-                _ => {}
+            if let Event::Status(oxdive_core::provider::SessionStatus::Paused) =
+                next_ev(&mut rx).await
+            {
+                second = true;
             }
         }
         assert!(second, "steer never resumed the session");

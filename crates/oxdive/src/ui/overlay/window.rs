@@ -243,20 +243,19 @@ fn apply_click_through(window: &mut Window, _backend: OverlayBackend) {
 fn apply_click_through(window: &mut Window, _backend: OverlayBackend) {
     // `PlatformWindow::set_input_region` is a trait no-op on macOS —
     // the real mechanism is `-[NSWindow setIgnoresMouseEvents:]`.
-    // `HasWindowHandle` yields the NSView; climb to its NSWindow
-    // (`macos-clickthrough` ADR).
-    use objc2::msg_send;
+    // `HasWindowHandle` yields the NSView; climb to its NSWindow —
+    // typed objc2-app-kit calls per `macos-clickthrough` ADR.
+    use objc2_app_kit::NSView;
     use raw_window_handle::HasWindowHandle;
     match window.window_handle().map(|h| h.as_raw()) {
-        Ok(raw_window_handle::RawWindowHandle::AppKit(h)) => unsafe {
-            let view: *mut objc2::runtime::AnyObject = h.ns_view.as_ptr().cast();
-            let nswin: *mut objc2::runtime::AnyObject = msg_send![view, window];
-            if nswin.is_null() {
-                tracing::warn!("overlay: NSView has no window — stays clickable");
-                return;
+        Ok(raw_window_handle::RawWindowHandle::AppKit(h)) => {
+            // SAFETY: the raw handle is a live NSView* owned by winit.
+            let view: &NSView = unsafe { &*h.ns_view.as_ptr().cast::<NSView>() };
+            match view.window() {
+                Some(win) => win.setIgnoresMouseEvents(true),
+                None => tracing::warn!("overlay: NSView has no window — stays clickable"),
             }
-            let _: () = msg_send![nswin, setIgnoresMouseEvents: true];
-        },
+        }
         _ => tracing::warn!("overlay: no AppKit handle — window stays clickable"),
     }
 }

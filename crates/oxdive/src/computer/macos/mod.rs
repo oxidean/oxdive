@@ -17,8 +17,7 @@ use oxdive_core::computer::{Computer, ComputerCaps, Frame, Observation, ObserveH
 use tokio::sync::Mutex;
 
 use super::{
-    ActuationLog, Ax, Capture, GrantStatus, Input, InputEvent, InputEvents, caps_for_grants,
-    outcome, resolve_action,
+    ActuationLog, Ax, Capture, GrantStatus, Input, InputEvent, InputEvents, outcome, resolve_action,
 };
 
 /// The macOS `Computer` — legs are `Option`; a leg whose TCC grant is
@@ -170,7 +169,15 @@ impl Computer for MacComputer {
         let frame = if hint.frame {
             match &self.capture {
                 Some(c) => c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await?,
-                None => None,
+                // Spec contract 2: a frame request without the capture
+                // leg errors once with grant context — a silent empty
+                // Observation would hide the ungranted state.
+                None => {
+                    return Err(oxdive_core::Error::Unsupported(
+                        "frame unavailable — Screen Recording permission not granted (System Settings → Privacy & Security → Screen Recording)"
+                            .into(),
+                    ));
+                }
             }
         } else {
             None
@@ -223,7 +230,16 @@ impl Computer for MacComputer {
     }
 
     fn capabilities(&self) -> ComputerCaps {
-        caps_for_grants(self.grants)
+        // Leg-presence caps, same contract as linux/windows — a grant
+        // can be present while the leg still fails to construct.
+        ComputerCaps {
+            capture: self.capture.is_some(),
+            input_pointer: self.input.is_some(),
+            input_keyboard: self.input.is_some(),
+            ax: self.ax.is_some(),
+            overlay: true,
+            global_hotkey: self.events.is_some(),
+        }
     }
 }
 
@@ -255,16 +271,22 @@ mod tests {
     }
 
     #[test]
-    fn new_with_grants_fills_caps() {
+    fn new_with_grants_caps_reflect_leg_presence() {
+        // Claimed grants make legs ATTEMPT construction — on an
+        // ungranted CI host they may still fail; caps must report
+        // which legs actually exist, not which were claimed.
         let c = MacComputer::new_with_grants(GrantStatus {
             screen_recording: true,
             accessibility: true,
             input_monitoring: true,
         });
-        // legs may still fail to construct on a headless/ungranted
-        // host — grants claim intent, caps must reflect grants.
         let caps = c.capabilities();
-        assert!(caps.capture && caps.ax && caps.input_pointer && caps.global_hotkey);
+        assert_eq!(caps.capture, c.capture.is_some());
+        assert_eq!(caps.ax, c.ax.is_some());
+        assert_eq!(caps.input_pointer, c.input.is_some());
+        assert_eq!(caps.input_keyboard, c.input.is_some());
+        assert_eq!(caps.global_hotkey, c.events.is_some());
+        assert!(caps.overlay);
     }
 
     #[test]
@@ -280,9 +302,11 @@ mod tests {
         // not the values.
         let _ = (g.screen_recording, g.accessibility, g.input_monitoring);
         let caps = c.capabilities();
-        assert_eq!(caps.capture, g.screen_recording);
-        assert_eq!(caps.ax, g.accessibility);
-        assert_eq!(caps.global_hotkey, g.input_monitoring);
+        // caps = leg presence, which implies its grant but not vice
+        // versa — a granted leg may still fail to construct.
+        assert_eq!(caps.capture, c.capture.is_some());
+        assert_eq!(caps.ax, c.ax.is_some());
+        assert_eq!(caps.global_hotkey, c.events.is_some());
         assert!(caps.overlay);
     }
 }

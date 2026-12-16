@@ -47,11 +47,9 @@ fn main() {
             // thread, feed UiOps through BarUiSink, resolve a parked
             // review, assert BarState. The display-gated test drives
             // this (overlay-probe precedent: GPUI needs thread 0).
-            {
-                if let Err(e) = bar_probe() {
-                    eprintln!("bar-probe failed: {e}");
-                    std::process::exit(1);
-                }
+            if let Err(e) = bar_probe() {
+                eprintln!("bar-probe failed: {e}");
+                std::process::exit(1);
             }
         }
         Some("overlay-probe") => {
@@ -59,11 +57,9 @@ fn main() {
             // feed it ops, then quit. The display-gated test drives this
             // (GPUI's Linux app must run on thread 0 — inside `cargo
             // test` window creation on a test thread crashes natively).
-            {
-                if let Err(e) = overlay_probe() {
-                    eprintln!("overlay-probe failed: {e}");
-                    std::process::exit(1);
-                }
+            if let Err(e) = overlay_probe() {
+                eprintln!("overlay-probe failed: {e}");
+                std::process::exit(1);
             }
         }
         Some("sessions") => {

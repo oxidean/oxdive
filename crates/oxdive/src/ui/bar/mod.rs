@@ -6,7 +6,5 @@ pub mod input;
 pub mod sink;
 pub mod state;
 
-#[cfg(not(target_os = "macos"))]
 pub mod shell;
-#[cfg(not(target_os = "macos"))]
 pub mod view;

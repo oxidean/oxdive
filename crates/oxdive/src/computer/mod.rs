@@ -491,6 +491,7 @@ mod resolve_tests {
 
 /// Which observe/act legs are present — used by tests and `capabilities()`.
 #[derive(Debug, Clone, Copy, Default)]
+#[cfg(any(target_os = "linux", windows))]
 struct Legs {
     capture: bool,
     input_pointer: bool,
@@ -500,6 +501,7 @@ struct Legs {
     global_hotkey: bool,
 }
 
+#[cfg(any(target_os = "linux", windows))]
 impl From<Legs> for ComputerCaps {
     fn from(l: Legs) -> Self {
         ComputerCaps {
@@ -533,7 +535,7 @@ pub use macos::MacComputer;
 /// macOS TCC grant state — `macos-permissions` ADR. Probed at
 /// `MacComputer` construction; each leg lowers its capability flag
 /// when its grant is absent rather than erroring.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GrantStatus {
     /// Screen Recording (ScreenCaptureKit capture).
@@ -542,70 +544,4 @@ pub struct GrantStatus {
     pub accessibility: bool,
     /// Input Monitoring (CGEventTap → hotkeys + takeover activity).
     pub input_monitoring: bool,
-}
-
-/// Map a grant triple to the leg-level `ComputerCaps` a macOS
-/// substrate reports (`macos-scope` ADR — legs optional, caps-false
-/// degrade). Pure fn shared by `MacComputer::new_with_grants` and its
-/// hermetic tests; `overlay` is always true (NSPanel needs no grant).
-#[cfg(any(target_os = "macos", test))]
-fn caps_for_grants(g: GrantStatus) -> oxdive_core::computer::ComputerCaps {
-    oxdive_core::computer::ComputerCaps {
-        capture: g.screen_recording,
-        input_pointer: g.accessibility,
-        input_keyboard: g.accessibility,
-        ax: g.accessibility,
-        overlay: true,
-        global_hotkey: g.input_monitoring,
-    }
-}
-
-#[cfg(test)]
-mod grant_tests {
-    use super::{GrantStatus, caps_for_grants};
-
-    #[test]
-    fn all_grants_give_full_caps() {
-        let c = caps_for_grants(GrantStatus {
-            screen_recording: true,
-            accessibility: true,
-            input_monitoring: true,
-        });
-        assert!(
-            c.capture
-                && c.input_pointer
-                && c.input_keyboard
-                && c.ax
-                && c.overlay
-                && c.global_hotkey
-        );
-    }
-
-    #[test]
-    fn each_missing_grant_lowers_its_flag() {
-        let no_screen = caps_for_grants(GrantStatus {
-            screen_recording: false,
-            accessibility: true,
-            input_monitoring: true,
-        });
-        assert!(!no_screen.capture && no_screen.ax);
-        let no_ax = caps_for_grants(GrantStatus {
-            screen_recording: true,
-            accessibility: false,
-            input_monitoring: true,
-        });
-        assert!(!no_ax.ax && !no_ax.input_pointer && !no_ax.input_keyboard && no_ax.capture);
-        let no_im = caps_for_grants(GrantStatus {
-            screen_recording: true,
-            accessibility: true,
-            input_monitoring: false,
-        });
-        assert!(!no_im.global_hotkey && no_im.capture);
-    }
-
-    #[test]
-    fn overlay_is_unconditional() {
-        // NSPanel needs no grant — overlay stays true even ungranted.
-        assert!(caps_for_grants(GrantStatus::default()).overlay);
-    }
 }
