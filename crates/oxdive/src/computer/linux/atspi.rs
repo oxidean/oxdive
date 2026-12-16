@@ -151,13 +151,98 @@ impl AtspiAx {
                 }
             }
         }
+        let value = if value_likely(&role) {
+            node_value(proxy).await
+        } else {
+            None
+        };
         Ok(AxNode {
             role,
             name: name.or(description),
             bounds,
-            value: None, // AtspiValue iface — later refinement
+            value,
             children,
         })
+    }
+}
+
+/// Roles worth a Value-interface probe (`atspivalue-role-gate` ADR).
+/// AT-SPI role names arrive hyphen- or space-separated depending on
+/// the bridge — normalize before matching. Pure; test seam.
+fn value_likely(role: &str) -> bool {
+    matches!(
+        role.to_ascii_lowercase().replace('-', " ").as_str(),
+        "slider"
+            | "progress bar"
+            | "spin button"
+            | "scroll bar"
+            | "level bar"
+            | "entry"
+            | "password text"
+            | "combo box"
+            | "rating"
+    )
+}
+
+/// Query org.a11y.atspi.Value for one node. Interface-membership-gated
+/// (`atspivalue-ipc-gating` ADR): `proxies().value()` errs without IPC
+/// on non-Value objects. Every read is IPC-bounded and independently
+/// degrading; total failure yields `None` — never fails `walk`.
+async fn node_value(proxy: &atspi::proxy::accessible::AccessibleProxy<'_>) -> Option<String> {
+    use atspi::proxy::proxy_ext::ProxyExt;
+    let vp = tokio::time::timeout(IPC_TIMEOUT, proxy.proxies())
+        .await
+        .ok()?
+        .ok()?
+        .value()
+        .await
+        .ok()?;
+    let text = tokio::time::timeout(IPC_TIMEOUT, vp.text())
+        .await
+        .ok()
+        .and_then(|r| r.ok())
+        .filter(|t| !t.is_empty());
+    let cur = tokio::time::timeout(IPC_TIMEOUT, vp.current_value())
+        .await
+        .ok()
+        .and_then(|r| r.ok());
+    let min = tokio::time::timeout(IPC_TIMEOUT, vp.minimum_value())
+        .await
+        .ok()
+        .and_then(|r| r.ok());
+    let max = tokio::time::timeout(IPC_TIMEOUT, vp.maximum_value())
+        .await
+        .ok()
+        .and_then(|r| r.ok());
+    format_value(text, cur, min, max)
+}
+
+/// Flatten Value fields into the `AxNode.value` string
+/// (`atspivalue-encoding` ADR): human text wins, else
+/// `"cur [min-max]"`, else bare current. Pure; test seam.
+fn format_value(
+    text: Option<String>,
+    cur: Option<f64>,
+    min: Option<f64>,
+    max: Option<f64>,
+) -> Option<String> {
+    if let Some(t) = text.filter(|t| !t.is_empty()) {
+        return Some(t);
+    }
+    let cur = cur?;
+    Some(match (min, max) {
+        (Some(min), Some(max)) => {
+            format!("{} [{}-{}]", trim_f(cur), trim_f(min), trim_f(max))
+        }
+        _ => trim_f(cur),
+    })
+}
+
+fn trim_f(v: f64) -> String {
+    if v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else {
+        v.to_string()
     }
 }
 
@@ -413,5 +498,72 @@ mod tests {
         let mut chain = vec!["entry".into(), "frame".into(), "application".into()];
         crate::computer::cap_with_app(&mut chain, "Application");
         assert_eq!(chain, ["entry", "frame", "application"]);
+    }
+
+    #[test]
+    fn value_likely_covers_gate_set() {
+        for r in [
+            "slider",
+            "progress-bar",
+            "progress bar",
+            "spin-button",
+            "spin button",
+            "scroll-bar",
+            "scroll bar",
+            "level-bar",
+            "level bar",
+            "entry",
+            "password-text",
+            "password text",
+            "combo-box",
+            "combo box",
+            "rating",
+        ] {
+            assert!(value_likely(r), "{r} should be value-likely");
+        }
+        for r in ["frame", "unknown", "application", "push button", "text"] {
+            assert!(!value_likely(r), "{r} should not be value-likely");
+        }
+    }
+
+    #[test]
+    fn format_value_prefers_text() {
+        // Screen-reader human form wins over any numeric composition.
+        assert_eq!(
+            format_value(Some("45%".into()), Some(45.0), Some(0.0), Some(100.0)),
+            Some("45%".to_string())
+        );
+        assert_eq!(
+            format_value(Some("high".into()), None, None, None),
+            Some("high".to_string())
+        );
+        // Empty text falls through to numeric forms.
+        assert_eq!(
+            format_value(Some(String::new()), Some(3.0), Some(1.0), Some(10.0)),
+            Some("3 [1-10]".to_string())
+        );
+    }
+
+    #[test]
+    fn format_value_numeric_forms() {
+        assert_eq!(
+            format_value(None, Some(42.0), Some(0.0), Some(100.0)),
+            Some("42 [0-100]".to_string())
+        );
+        assert_eq!(
+            format_value(None, Some(42.5), Some(0.0), Some(100.0)),
+            Some("42.5 [0-100]".to_string())
+        );
+        // Missing a bound -> current alone; none at all -> None.
+        assert_eq!(
+            format_value(None, Some(7.0), None, Some(10.0)),
+            Some("7".to_string())
+        );
+        assert_eq!(
+            format_value(None, Some(2.5), None, None),
+            Some("2.5".to_string())
+        );
+        assert_eq!(format_value(None, None, Some(0.0), Some(1.0)), None);
+        assert_eq!(format_value(None, None, None, None), None);
     }
 }

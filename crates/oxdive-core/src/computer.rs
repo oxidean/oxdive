@@ -63,7 +63,10 @@ pub struct AxNode {
     pub name: Option<String>,
     /// Screen bounds in canonical coordinates, when known.
     pub bounds: Option<Rect>,
-    /// Current value (text fields, sliders), when exposed.
+    /// Current value (text fields, sliders), when exposed. AT-SPI leg
+    /// encodes Value iface `text()` verbatim when present, else
+    /// `"cur [min-max]"` with trimmed floats, else bare `"cur"`
+    /// (`atspivalue-encoding` ADR).
     pub value: Option<String>,
     /// Child nodes.
     #[serde(default)]
