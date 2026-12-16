@@ -163,6 +163,11 @@ trait Ax: Send + Sync {
     async fn resolve(&self, selector: &AxSelector) -> Result<Rect>;
     /// Snapshot the AX tree.
     async fn tree(&self) -> Result<AxTree>;
+    /// Focused-application identity for grant keying
+    /// (`focused-app-contract` ADR) — default: undeterminable.
+    async fn focused_app(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Resolve a [`Target`] to a global screen coordinate.

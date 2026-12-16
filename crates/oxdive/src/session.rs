@@ -446,8 +446,12 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             if self.mode == SessionMode::Do {
                 let _ = self.executor.overlay().set_actuating(None).await;
             }
-            let app = "desktop";
-            let out = GateRunner::process(records, &self.gate, app);
+            // Focus-at-decision-time identity (`focused-app-contract`
+            // ADR); `None` decides against the documented `*` unknown
+            // sentinel and records no durable grant on approve.
+            let app = self.executor.computer().focused_app().await;
+            let app_key = app.as_deref().unwrap_or("*");
+            let out = GateRunner::process(records, &self.gate, app_key);
             self.accumulate(&out.executed, &mut acc, &mut done, guide_plan.as_ref())
                 .await;
             if let Some(plan) = guide_plan.take() {
@@ -506,7 +510,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 // unvetted → normal `run_batch` vetting).
                 let approved = self.ui.review(req).await;
                 if approved {
-                    self.gate.approve(&req.action, app);
+                    // `focused-app-degrade` ADR: a real identity mints a
+                    // session grant; unknown identity approves this one
+                    // action only (run_approved), the next consequential
+                    // action re-prompts.
+                    if let Some(app) = &app {
+                        self.gate.approve(&req.action, app);
+                    }
                     let one = ActionBatch {
                         schema_version: SCHEMA_VERSION,
                         actions: vec![req.action.clone()],
@@ -641,8 +651,16 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         };
         self.ui
             .warn(&format!("provider requests permission: {reason}"));
+        let app = self.executor.computer().focused_app().await;
+        if let Some(app) = &app {
+            self.ui.warn(&format!("focused application: {app}"));
+        } else {
+            self.ui.warn("focused application: unknown");
+        }
         if self.ui.review(&req).await {
-            self.gate.approve(&action, "desktop");
+            if let Some(app) = &app {
+                self.gate.approve(&action, app);
+            }
             // The provider re-emits the action post-approval.
             if let Err(e) = self.session.steer("approved — proceed".into()).await {
                 self.ui.warn(&format!("steer failed: {e}"));

@@ -72,6 +72,20 @@ impl super::super::Ax for AtspiAx {
             focus_path,
         })
     }
+
+    /// The app whose subtree holds focus — its accessible `name`,
+    /// lowercased (`focused-app-identity-form` ADR).
+    async fn focused_app(&self) -> Option<String> {
+        let conn = self.connection().await.ok()?;
+        let root = conn.root_accessible_on_registry().await.ok()?;
+        let (app, _hit) = self.focused_app_hit(&conn, &root).await?;
+        tokio::time::timeout(IPC_TIMEOUT, app.name())
+            .await
+            .ok()?
+            .ok()
+            .filter(|n| !n.is_empty())
+            .map(|n| n.to_lowercase())
+    }
 }
 
 /// Recursively build an `AxNode` from an `AccessibleProxy`.
@@ -259,6 +273,22 @@ impl AtspiAx {
         conn: &atspi::AccessibilityConnection,
         root: &atspi::proxy::accessible::AccessibleProxy<'_>,
     ) -> Option<Vec<String>> {
+        let (_app, hit) = self.focused_app_hit(conn, root).await?;
+        parent_role_path(conn, &hit, root).await
+    }
+
+    /// The focus query's shared locator (`focused-app-contract` ADR):
+    /// the winning app proxy + its focused descendant. `focus_path`
+    /// walks the hit's chain; `focused_app` reads the app's name —
+    /// one bounded query serves both.
+    async fn focused_app_hit<'a>(
+        &self,
+        conn: &'a atspi::AccessibilityConnection,
+        root: &atspi::proxy::accessible::AccessibleProxy<'_>,
+    ) -> Option<(
+        atspi::proxy::accessible::AccessibleProxy<'a>,
+        atspi::ObjectRefOwned,
+    )> {
         use atspi::proxy::accessible::ObjectRefExt;
         let child_refs = tokio::time::timeout(IPC_TIMEOUT, root.get_children())
             .await
@@ -287,16 +317,29 @@ impl AtspiAx {
                 break;
             }
         }
-        // Tier (b): the app containing a State::Focused descendant wins.
+        self.focused_app_hit_ordered(conn, apps, order).await
+    }
+
+    /// Tier (b) over a pre-ordered app list — first app with a
+    /// `State::Focused` descendant wins.
+    async fn focused_app_hit_ordered<'a>(
+        &self,
+        conn: &atspi::AccessibilityConnection,
+        apps: Vec<atspi::proxy::accessible::AccessibleProxy<'a>>,
+        order: Vec<usize>,
+    ) -> Option<(
+        atspi::proxy::accessible::AccessibleProxy<'a>,
+        atspi::ObjectRefOwned,
+    )> {
         let rule = atspi::ObjectMatchRule::builder()
             .states([atspi::State::Focused], atspi::MatchType::All)
             .build();
         for i in order {
-            let app = &apps[i];
-            let Some(hit) = focused_descendant(conn, app, &rule).await else {
+            let app = apps[i].clone();
+            let Some(hit) = focused_descendant(conn, &app, &rule).await else {
                 continue;
             };
-            return parent_role_path(conn, &hit, root).await;
+            return Some((app, hit));
         }
         None
     }

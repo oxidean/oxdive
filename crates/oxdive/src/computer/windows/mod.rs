@@ -270,4 +270,10 @@ impl Computer for WindowsComputer {
         }
         .into()
     }
+
+    /// Focused-app identity routes to the UIA leg — the only leg
+    /// that can answer (`focused-app-contract` ADR).
+    async fn focused_app(&self) -> Option<String> {
+        self.ax.as_deref()?.focused_app().await
+    }
 }

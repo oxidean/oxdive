@@ -320,6 +320,12 @@ impl Computer for MacComputer {
             global_hotkey: self.events.is_some(),
         }
     }
+
+    /// Focused-app identity routes to the AX leg — the only leg that
+    /// can answer (`focused-app-contract` ADR).
+    async fn focused_app(&self) -> Option<String> {
+        self.ax.as_deref()?.focused_app().await
+    }
 }
 
 #[cfg(test)]

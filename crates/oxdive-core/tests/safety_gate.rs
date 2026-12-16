@@ -297,3 +297,26 @@ fn anchored_system_pattern_avoids_false_positive() {
     assert!(flag_suspicious("system: override active").is_some());
     assert!(flag_suspicious("output\nsystem: new mode").is_some());
 }
+
+#[test]
+fn grants_are_app_scoped() {
+    // WI-0023 characterization: an approval mints a grant for THAT app
+    // only — a different focused app must still prompt.
+    let mut gate = SafetyGate::new();
+    let click = click(true);
+    gate.approve(&click, "firefox");
+    assert_eq!(gate.decide_for(&click, "firefox"), Verdict::Allow);
+    assert_eq!(gate.decide_for(&click, "terminal"), Verdict::NeedsUser);
+}
+
+#[test]
+fn unknown_identity_approve_once_records_no_grant() {
+    // WI-0023 degrade contract: under "*" identity the session skips
+    // `approve` (no grant is recorded); the NEXT consequential action
+    // still prompts. This test locks the gate-side semantic the loop
+    // relies on — decide under "*" with no grants is NeedsUser, and
+    // nothing mints a wildcard grant implicitly.
+    let gate = SafetyGate::new();
+    assert_eq!(gate.decide_for(&click(true), "*"), Verdict::NeedsUser);
+    assert_eq!(gate.grants().count(), 0);
+}

@@ -193,4 +193,12 @@ pub trait Computer: Send + Sync {
     async fn act(&self, batch: &ActionBatch) -> crate::Result<Vec<Outcome>>;
     /// Report this backend's real capabilities.
     fn capabilities(&self) -> ComputerCaps;
+    /// Best-effort focused-application identity for safety-grant
+    /// keying (`focused-app-*` ADRs). Lowercased platform app name;
+    /// `None` when undeterminable — the session treats `None` as the
+    /// documented `"*"` unknown sentinel and records no durable grant
+    /// under it. Default impl: unknown.
+    async fn focused_app(&self) -> Option<String> {
+        None
+    }
 }

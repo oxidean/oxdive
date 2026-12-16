@@ -35,6 +35,11 @@ enum Req {
     Tree {
         reply: oneshot::Sender<Result<AxTree>>,
     },
+    /// Focused-app identity — `Ok(None)` when undeterminable; the
+    /// reply is still `Result` so `request` covers it uniformly.
+    FocusedApp {
+        reply: oneshot::Sender<Result<Option<String>>>,
+    },
 }
 
 /// UIA-backed `Ax` — all COM work on `worker`.
@@ -67,6 +72,9 @@ impl UiaAx {
                                 Req::Tree { reply } => {
                                     let _ = reply.send(Err(err));
                                 }
+                                Req::FocusedApp { reply } => {
+                                    let _ = reply.send(Err(err));
+                                }
                             }
                         }
                         return;
@@ -79,6 +87,9 @@ impl UiaAx {
                         }
                         Req::Tree { reply } => {
                             let _ = reply.send(tree_in(&aut));
+                        }
+                        Req::FocusedApp { reply } => {
+                            let _ = reply.send(Ok(focused_app_in(&aut)));
                         }
                     }
                 }
@@ -122,6 +133,16 @@ impl Ax for UiaAx {
             reply,
         })
         .await
+    }
+
+    /// `GetFocusedElement` → `ProcessId` → process image name
+    /// (`focused-app-identity-form` ADR). Poisoned/timeout/unknown all
+    /// degrade to `None` — the contract is `Option`, not `Result`.
+    async fn focused_app(&self) -> Option<String> {
+        self.request(|reply| Req::FocusedApp { reply })
+            .await
+            .ok()
+            .flatten()
     }
 
     async fn tree(&self) -> Result<AxTree> {
@@ -212,6 +233,42 @@ fn walk(
         child = walker.get_next_sibling(&c).ok();
     }
     ancestors.pop();
+}
+
+/// Focused app identity for grant keying: focused element → its
+/// process → image file name, lowercased (`focused-app-*` ADRs).
+/// Runs on the worker thread like `tree_in` — a wedged provider just
+/// yields `None`.
+fn focused_app_in(aut: &uiautomation::UIAutomation) -> Option<String> {
+    let focused = aut.get_focused_element().ok()?;
+    let pid = focused.get_process_id().ok()?;
+    process_name(pid)
+}
+
+/// `pid` → lowercased image file name ("firefox.exe"). `None` when
+/// the process can't be opened/queried.
+#[cfg(windows)]
+fn process_name(pid: u32) -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 260];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(h);
+        if ok == 0 {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        let file = path.rsplit(['\\', '/']).next()?;
+        Some(file.to_lowercase())
+    }
 }
 
 fn tree_in(aut: &uiautomation::UIAutomation) -> Result<AxTree> {

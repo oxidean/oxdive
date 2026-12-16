@@ -251,6 +251,12 @@ impl Computer for LinuxComputer {
         }
         .into()
     }
+
+    /// Focused-app identity routes to the AT-SPI leg — the only leg
+    /// that can answer (`focused-app-contract` ADR).
+    async fn focused_app(&self) -> Option<String> {
+        self.ax.as_deref()?.focused_app().await
+    }
 }
 
 use super::Legs;

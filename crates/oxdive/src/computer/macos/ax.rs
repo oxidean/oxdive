@@ -146,6 +146,19 @@ impl Ax for Xa11yAx {
         .await
         .map_err(|e| Error::Substrate(format!("ax tree join: {e}")))?
     }
+
+    /// `focused_app()` element name, lowercased
+    /// (`focused-app-identity-form` ADR). `None` when the provider
+    /// can't answer — grant keying degrades to `*` upstream.
+    async fn focused_app(&self) -> Option<String> {
+        let provider = self.provider.clone();
+        tokio::task::spawn_blocking(move || provider.focused_app().ok())
+            .await
+            .ok()?
+            .and_then(|app| app.name)
+            .filter(|n| !n.is_empty())
+            .map(|n| n.to_lowercase())
+    }
 }
 
 /// `provider.focused_app()` → app segment, then a `[focused=true]`

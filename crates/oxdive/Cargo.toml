@@ -62,6 +62,7 @@ objc2-app-kit = { version = "0.3", features = ["NSView", "NSWindow"] }
 uiautomation = "0.26"
 windows-sys = { version = "0.60", features = [
     "Win32_Foundation",
+    "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
