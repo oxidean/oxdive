@@ -136,6 +136,7 @@ struct ReasonToolArgs {
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 struct DoneToolArgs {
+    #[serde(default)]
     summary: String,
 }
 
@@ -255,9 +256,28 @@ pub fn extract_json_actions(content: &str) -> Option<Result<Vec<Action>>> {
                     && let Some(s) = start
                 {
                     let cand = &content[s..=i];
+                    // WI-0020: parse per-item so an Unknown variant
+                    // names the rejected token — `#[serde(other)]`
+                    // otherwise swallows it silently.
                     return Some(
-                        serde_json::from_str::<Vec<Action>>(cand)
-                            .map_err(|e| Error::Provider(format!("action JSON invalid: {e}"))),
+                        serde_json::from_str::<Vec<Value>>(cand)
+                            .map_err(|e| Error::Provider(format!("action JSON invalid: {e}")))
+                            .and_then(|items| {
+                                items
+                                    .into_iter()
+                                    .map(|v| match serde_json::from_value::<Action>(v.clone()) {
+                                        Ok(Action::Unknown) => Err(Error::Provider(format!(
+                                            "unknown action variant `{}`",
+                                            v.get("action")
+                                                .and_then(Value::as_str)
+                                                .unwrap_or("<missing>")
+                                        ))),
+                                        other => other.map_err(|e| {
+                                            Error::Provider(format!("action JSON invalid: {e}"))
+                                        }),
+                                    })
+                                    .collect::<Result<Vec<Action>>>()
+                            }),
                     );
                 }
             }
@@ -362,5 +382,83 @@ mod tests {
         assert_eq!(tools.len(), 18);
         assert!(tools.iter().any(|t| t.function.name == "type_text"));
         assert!(tools.iter().any(|t| t.function.name == "done"));
+    }
+}
+
+#[cfg(test)]
+mod wi0020_tests {
+    use super::*;
+    use oxdive_core::action::ACTION_VARIANTS;
+
+    /// AC1 — every Action serde tag appears in ACTION_VARIANTS
+    /// (schemars enumerates — a new variant fails this test).
+    #[test]
+    fn action_variants_covers_every_tag() {
+        let schema = schemars::schema_for!(oxdive_core::action::Action);
+        let root = serde_json::to_value(&schema).unwrap();
+        let mut tags = Vec::new();
+        // Collect every const value of the `action` field across
+        // subschemas — snake_case serde tags.
+        // Only `const` values under the discriminant key `action` are
+        // variant tags (other consts are field-kind enums).
+        fn walk(v: &serde_json::Value, tags: &mut Vec<String>) {
+            if let serde_json::Value::Object(m) = v {
+                for (k, val) in m {
+                    if k == "action" {
+                        if let serde_json::Value::Object(am) = val {
+                            if let Some(serde_json::Value::String(tag)) = am.get("const") {
+                                tags.push(tag.clone());
+                            }
+                        }
+                    }
+                    walk(val, tags);
+                }
+            } else if let serde_json::Value::Array(a) = v {
+                for val in a {
+                    walk(val, tags);
+                }
+            }
+        }
+        walk(&root, &mut tags);
+        assert!(!tags.is_empty(), "no action tags found in schema");
+        // `unknown` is the #[serde(other)] catch-all — not advertised.
+        for tag in tags.iter().filter(|t| t.as_str() != "unknown") {
+            assert!(
+                ACTION_VARIANTS.contains(tag.as_str()),
+                "ACTION_VARIANTS missing tag `{tag}`"
+            );
+        }
+    }
+
+    /// AC3 — bare {"action":"done"} parses (wire tolerance).
+    #[test]
+    fn bare_done_parses() {
+        let out = extract_json_actions(r#"[{"action":"done"}]"#)
+            .expect("array found")
+            .expect("parses");
+        assert!(matches!(
+            out[0],
+            oxdive_core::action::Action::Done { ref summary } if summary.is_empty()
+        ));
+    }
+
+    /// AC4 — tool-call done with empty args parses.
+    #[test]
+    fn tool_done_empty_args_parses() {
+        let a = per_action_from_call("done", serde_json::json!({})).expect("parses");
+        assert!(matches!(
+            a,
+            oxdive_core::action::Action::Done { ref summary } if summary.is_empty()
+        ));
+    }
+
+    /// AC5 — serde's unknown-variant error names the rejected token.
+    #[test]
+    fn unknown_variant_error_names_it() {
+        let err = extract_json_actions(r#"[{"action":"mouse_move","dx":1,"dy":2}]"#)
+            .expect("array found")
+            .expect_err("must fail");
+        let msg = err.to_string();
+        assert!(msg.contains("mouse_move"), "{msg}");
     }
 }

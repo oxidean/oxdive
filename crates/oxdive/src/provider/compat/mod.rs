@@ -35,8 +35,7 @@ complete; ask the user with `ask_user` when blocked.";
 
 const JSON_MODE_ADDENDUM: &str = "This endpoint does not support tool calls. Instead, reply \
 with EXACTLY one JSON array of action objects — no prose, no fences — e.g. \
-[{\"action\":\"wait\",\"ms\":100}]. Action variants and fields follow the same schema as \
-the `computer` tool's `actions` items.";
+[{\"action\":\"wait\",\"ms\":100}]. Valid actions:\n";
 
 const GUIDE_MODE_ADDENDUM: &str = "GUIDE MODE: you are guiding the user, not acting. Emit \
 only annotate, pointer_emphasis, clear_annotations, ask_user, and done actions. Do not \
@@ -378,6 +377,9 @@ impl CompatSession {
         if mode == Mode::JsonPrompt {
             system.push_str("\n\n");
             system.push_str(JSON_MODE_ADDENDUM);
+            // WI-0020: the tool schema is never sent in this mode —
+            // inline the enumeration so the model can't hallucinate.
+            system.push_str(oxdive_core::action::ACTION_VARIANTS);
         }
         if cfg.session_mode == oxdive_core::SessionMode::Guide {
             system.push_str("\n\n");

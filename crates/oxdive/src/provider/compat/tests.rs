@@ -1065,3 +1065,51 @@ fn user_message_carries_perception_data() {
         Part::Text { text } if text.starts_with("[screenshot] captured")
     )));
 }
+
+/// AC2 — JsonPrompt mode's system message carries the action
+/// enumeration (the tool schema is never sent in this mode).
+#[tokio::test]
+async fn jsonprompt_system_prompt_enumerates_actions() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant",
+                "content": "[{\"action\":\"done\",\"summary\":\"ok\"}]"}}]
+        })))
+        .mount(&server)
+        .await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("tool_mode".into(), json!("jsonprompt"));
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let mut rx = session.take_events().unwrap();
+    assert_eq!(mode_line(&mut rx).await, "mode: JsonPrompt (pinned)");
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    for _ in 0..4 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            break;
+        }
+    }
+    let reqs = server.received_requests().await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+    let sys = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert_eq!(body["messages"][0]["role"], "system");
+    for needle in [
+        "Valid actions:",
+        "left_click{target}",
+        "cursor_position",
+        "done{summary?}",
+    ] {
+        assert!(sys.contains(needle), "system prompt missing `{needle}`");
+    }
+    // Bare done must also round-trip (AC3 wire side).
+    assert!(sys.contains("[{\"action\":\"wait\",\"ms\":100}]"));
+}

@@ -296,12 +296,18 @@ pub enum Action {
     /// Provider reports task completion.
     Done {
         /// Result summary for the transcript.
+        #[serde(default)]
         summary: String,
     },
     /// Unrecognized variant — tolerated, never executed.
     #[serde(other)]
     Unknown,
 }
+
+/// Compact action-set enumeration for prompts that can't carry the
+/// JSON schema (JsonPrompt mode — `jsonprompt-schema-enumeration`
+/// ADR). The completeness test asserts every serde tag appears.
+pub const ACTION_VARIANTS: &str = "wait{ms} | left_click{target} | right_click{target} | double_click{target} | middle_click{target} | move{target} | drag{from,to,path?} | scroll{target?,dx,dy} | type{text} | key{key,modifiers?} | annotate | pointer_emphasis{target} | clear_annotations | ask_user{question} | request_permission{reason} | screenshot | cursor_position | done{summary?} — target = ax selector {role,name?,path?,bounds_hint?} OR point {display_id,x,y}";
 
 impl Action {
     /// Whether this variant actuates — drives a real input/device leg.
