@@ -13,7 +13,7 @@ use super::super::Capture;
 /// Screen Recording preflight — `CGPreflightScreenCaptureAccess`,
 /// cheap and non-prompting.
 pub(crate) fn screen_recording_granted() -> bool {
-    core_graphics::access::ScreenCaptureAccess::default().preflight()
+    core_graphics::access::ScreenCaptureAccess.preflight()
 }
 
 /// xcap-backed capture for all monitors. Construction requires the

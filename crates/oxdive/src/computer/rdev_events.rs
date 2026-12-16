@@ -172,6 +172,7 @@ impl RdevInputEvents {
 
     /// Default chords over the shared `log`: id 0 = Ctrl+Alt+Space
     /// (summon), id 1 = Esc×2 (stop), id 2 = Ctrl+Alt+V (mic).
+    #[cfg(any(target_os = "linux", windows))]
     pub fn new(log: ActuationLog) -> Result<Self> {
         Ok(Self {
             chords: vec![
