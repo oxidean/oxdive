@@ -1,0 +1,720 @@
+//! Adapter-level tests over mock HTTP (wiremock) — spec criterion 3.
+
+use oxdive_core::provider::{Event, Provider, SessionCfg};
+use serde_json::json;
+use wiremock::matchers::{header, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::CompatProvider;
+
+fn cfg(server: &MockServer, extra: serde_json::Map<String, serde_json::Value>) -> SessionCfg {
+    SessionCfg {
+        provider_id: "openai-compat".into(),
+        model: Some("test-model".into()),
+        base_url: Some(format!("{}/v1", server.uri())),
+        extra,
+    }
+}
+
+fn tool_call_response(actions: serde_json::Value) -> serde_json::Value {
+    json!({
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "computer", "arguments": actions.to_string()}
+                }]
+            },
+            "finish_reason": "tool_calls"
+        }]
+    })
+}
+
+async fn next_event(rx: &mut tokio::sync::mpsc::Receiver<Event>) -> Event {
+    tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+        .await
+        .expect("timed out waiting for event")
+        .expect("event channel closed")
+}
+
+#[tokio::test]
+async fn probe_selects_batched_mode_on_valid_tool_call() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "do a thing".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    // The prompt's response (same mock) yields an ActionBatch.
+    let mut saw_batch = false;
+    for _ in 0..4 {
+        if let Event::ActionBatch(b) = next_event(&mut rx).await {
+            assert_eq!(b.actions.len(), 1);
+            saw_batch = true;
+            break;
+        }
+    }
+    assert!(saw_batch, "expected ActionBatch");
+}
+
+#[tokio::test]
+async fn auth_header_from_api_key_env() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(header("authorization", "Bearer test-key-123"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "ok"}]}),
+        )))
+        .expect(2)
+        .mount(&server)
+        .await;
+    unsafe { std::env::set_var("OXDIVE_TEST_KEY", "test-key-123") };
+    let mut extra = serde_json::Map::new();
+    extra.insert("api_key_env".into(), json!("OXDIVE_TEST_KEY"));
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    // drain until Done
+    for _ in 0..4 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            break;
+        }
+    }
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn results_become_tool_messages_echoing_call_id() {
+    let server = MockServer::start().await;
+    // Probe + first turn + results turn all get the tool-call response;
+    // the results turn's request must contain role:tool with call_1.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "x".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    for _ in 0..4 {
+        if matches!(next_event(&mut rx).await, Event::ActionBatch(_)) {
+            break;
+        }
+    }
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "next".into(),
+            observation: None,
+            results: Some(vec![oxdive_core::provider::TurnResult {
+                call_id: "call_1".into(),
+                ok: true,
+                error: None,
+                summary: "waited".into(),
+            }]),
+        })
+        .await
+        .unwrap();
+    for _ in 0..4 {
+        if matches!(next_event(&mut rx).await, Event::ActionBatch(_)) {
+            break;
+        }
+    }
+    // Inspect the received requests: the last one must carry the tool reply.
+    let reqs = server.received_requests().await.unwrap();
+    let last = reqs.last().unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&last.body).unwrap();
+    let msgs = body["messages"].as_array().unwrap();
+    assert!(
+        msgs.iter().any(|m| m["role"] == "tool"
+            && m["tool_call_id"] == "call_1"
+            && m["content"] == "waited")
+    );
+}
+
+#[tokio::test]
+async fn json_prompt_mode_parses_array_from_content() {
+    let server = MockServer::start().await;
+    // Endpoint rejects tools-bearing requests → JsonPrompt mode;
+    // then responds with a plain-content message carrying a JSON array.
+    let arr = json!([{"action": "wait", "ms": 7}]).to_string();
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": arr}, "finish_reason": "stop"}]
+        })))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "x".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw = false;
+    for _ in 0..6 {
+        match next_event(&mut rx).await {
+            Event::ActionBatch(b) => {
+                assert!(matches!(
+                    b.actions[0],
+                    oxdive_core::action::Action::Wait { ms: 7 }
+                ));
+                saw = true;
+                break;
+            }
+            _ => continue,
+        }
+    }
+    assert!(saw, "expected ActionBatch from JSON content");
+}
+
+#[tokio::test]
+async fn sse_streaming_assembles_batches() {
+    let server = MockServer::start().await;
+    // Probe (non-streaming) → batched mode.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains("\"stream\":false"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    // Streaming turn → SSE frames, one tool_call split across deltas
+    // (json! owns the escaping — no hand-rolled strings).
+    let args_piece = r#"{"actions":[{"action":"wait","ms":"#;
+    let f1 = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"computer","arguments":args_piece}}]}}]}).to_string();
+    let f2 =
+        json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"3}]}"}}]}}]})
+            .to_string();
+    let sse_body = format!("data: {f1}\n\ndata: {f2}\n\ndata: [DONE]\n\n");
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains("\"stream\":true"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(sse_body.into_bytes(), "text/event-stream"),
+        )
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "x".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw = false;
+    for _ in 0..6 {
+        if let Event::ActionBatch(b) = next_event(&mut rx).await {
+            assert!(matches!(
+                b.actions[0],
+                oxdive_core::action::Action::Wait { ms: 3 }
+            ));
+            saw = true;
+            break;
+        }
+    }
+    assert!(saw, "expected ActionBatch assembled from SSE deltas");
+}
+
+/// Live smoke test against a real Ollama — spec criterion 8.
+/// `cargo test -p oxdive -- --ignored live_ollama` with
+/// `OXDIVE_LIVE_OLLAMA=1` (optional `OXDIVE_OLLAMA_MODEL`,
+/// `OXDIVE_OLLAMA_URL`). Non-hermetic by design; asserts only that the
+/// session round-trips without transport errors.
+#[tokio::test]
+#[ignore = "requires a live OpenAI-compatible endpoint"]
+async fn live_ollama_smoke() {
+    if std::env::var("OXDIVE_LIVE_OLLAMA").ok().as_deref() != Some("1") {
+        eprintln!("skipping: set OXDIVE_LIVE_OLLAMA=1 to run");
+        return;
+    }
+    let base =
+        std::env::var("OXDIVE_OLLAMA_URL").unwrap_or_else(|_| "http://localhost:11434/v1".into());
+    let model = std::env::var("OXDIVE_OLLAMA_MODEL").unwrap_or_else(|_| "qwen3:4b".into());
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(oxdive_core::provider::SessionCfg {
+            provider_id: "openai-compat".into(),
+            model: Some(model),
+            base_url: Some(base),
+            extra: Default::default(),
+        })
+        .await
+        .expect("start");
+    let mut rx = session.take_events().expect("events");
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "Reply with the single word: ready".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .expect("prompt");
+    // Drain the two announcement events (mode chunk + Listening), then
+    // require an event produced by an actual completion round — an
+    // Event::Error counts (transport works even if the model 404s).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    let mut post_probe: Option<Event> = None;
+    while std::time::Instant::now() < deadline && post_probe.is_none() {
+        match tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv()).await {
+            Ok(Some(e @ (Event::ActionBatch(_) | Event::Done { .. } | Event::Error(_)))) => {
+                post_probe = Some(e)
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(_) => {}
+        }
+    }
+    session.cancel().await.ok();
+    match &post_probe {
+        Some(Event::Error(e)) => eprintln!("live round errored (still a round-trip): {e}"),
+        Some(e) => eprintln!("live round produced: {e:?}"),
+        None => {}
+    }
+    assert!(
+        post_probe.is_some(),
+        "no completion-round event from live endpoint"
+    );
+}
+
+/// Probe requests carry `tool_choice:"required"` — matcher helper.
+fn probe_marker() -> wiremock::matchers::BodyContainsMatcher {
+    wiremock::matchers::body_string_contains("\"tool_choice\":\"required\"")
+}
+
+#[tokio::test]
+async fn sse_rejected_falls_back_to_non_streaming() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains("\"stream\":true"))
+        .respond_with(ResponseTemplate::new(400).set_body_string("stream unsupported"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains("\"stream\":false"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"stream me\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "fell back"}]}),
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "stream me".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw_done = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done, "non-streaming fallback must complete the turn");
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn extra_headers_applied_to_requests() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("x-tenant", "acme"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "hdr ok"}]}),
+        )))
+        .expect(2) // probe + turn
+        .mount(&server)
+        .await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("headers".into(), json!({"x-tenant": "acme"}));
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    for _ in 0..6 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            break;
+        }
+    }
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn steer_closes_pending_calls_before_user_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    // The steered turn must carry a tool reply for the interrupted
+    // call_1 before its user message — protocol validity. Mounted
+    // before the turn-one mock: the steered request still carries the
+    // original task in history, so the specific matcher must win by
+    // registration order.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"tool_call_id\":\"call_1\"",
+        ))
+        .and(wiremock::matchers::body_string_contains(
+            "superseded by steer",
+        ))
+        .and(wiremock::matchers::body_string_contains("new direction"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "steered"}]}),
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"turn one\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "turn one".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    // Wait for the batch (call_1 now pending), then steer mid-run.
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::ActionBatch(_)) {
+            break;
+        }
+    }
+    session.steer("new direction".into()).await.unwrap();
+    let mut saw_done = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done);
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn cancel_emits_status_done() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(probe_marker())
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session.cancel().await.unwrap();
+    let mut saw = false;
+    for _ in 0..6 {
+        if matches!(
+            next_event(&mut rx).await,
+            Event::Status(oxdive_core::provider::SessionStatus::Done)
+        ) {
+            saw = true;
+            break;
+        }
+    }
+    assert!(saw, "cancel must emit Status(Done)");
+}
+
+/// JsonPrompt mode: unparseable action JSON → one corrective user
+/// message → retry → success (spec AC4).
+#[tokio::test]
+async fn jsonprompt_corrective_retry_once() {
+    let server = MockServer::start().await;
+    // No probe mock → probe 404s → JsonPrompt mode. The corrective
+    // mock mounts first — the retry's history still contains the task.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "not valid action JSON",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant",
+                "content": "[{\"action\":\"done\",\"summary\":\"fixed\"}]"}}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"do it\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant",
+                "content": "[1,2,3]"}}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "do it".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw_done = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Done { .. }) {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done, "corrective retry must recover the turn");
+    server.verify().await;
+}
+
+/// JsonPrompt mode: corrective retry exhausted → Event::Error (AC4's
+/// "malformed→retry→Error" tail).
+#[tokio::test]
+async fn jsonprompt_corrective_exhausted_errors() {
+    let server = MockServer::start().await;
+    // Probe 404s → JsonPrompt. EVERY completion returns garbage JSON —
+    // turn fails, corrective appended, retry fails too → Error.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"text\":\"go bad\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "[9,9]"}}]
+        })))
+        .expect(2) // initial + corrective retry
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let mut rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "go bad".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    let mut saw_err = false;
+    for _ in 0..8 {
+        if matches!(next_event(&mut rx).await, Event::Error(_)) {
+            saw_err = true;
+            break;
+        }
+    }
+    assert!(saw_err, "exhausted corrective must surface Event::Error");
+    server.verify().await;
+}
+
+// ---- WI-0007 S3 — guide-mode preamble ----
+
+/// Drive one prompt and return every request body the mock saw.
+async fn request_bodies_after_prompt(
+    extra: serde_json::Map<String, serde_json::Value>,
+) -> Vec<String> {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "done", "summary": "s"}]}),
+        )))
+        .mount(&server)
+        .await;
+    let provider = CompatProvider;
+    let mut session = provider.start(cfg(&server, extra)).await.unwrap();
+    let _rx = session.take_events().unwrap();
+    session
+        .prompt(oxdive_core::provider::Prompt {
+            text: "guide me".into(),
+            observation: None,
+            results: None,
+        })
+        .await
+        .unwrap();
+    // Let the spawned round complete its request.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| String::from_utf8_lossy(&r.body).to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn guide_mode_appends_preamble_to_system_message() {
+    let mut extra = serde_json::Map::new();
+    extra.insert("mode".into(), json!("guide"));
+    let bodies = request_bodies_after_prompt(extra).await;
+    // The session prompt (not the probe) must carry the guide preamble.
+    assert!(
+        bodies.iter().skip(1).any(|b| b.contains("GUIDE MODE")),
+        "expected guide preamble in a session request: {bodies:?}"
+    );
+    // The probe itself must NOT carry it.
+    assert!(
+        !bodies[0].contains("GUIDE MODE"),
+        "probe leaked the session preamble"
+    );
+}
+
+#[tokio::test]
+async fn do_mode_omits_guide_preamble() {
+    let bodies = request_bodies_after_prompt(Default::default()).await;
+    assert!(
+        !bodies.iter().any(|b| b.contains("GUIDE MODE")),
+        "do-mode request carried the guide preamble"
+    );
+}
+
+#[tokio::test]
+async fn instructions_append_to_system_message() {
+    let mut extra = serde_json::Map::new();
+    extra.insert("instructions".into(), json!("always run cargo fmt"));
+    let bodies = request_bodies_after_prompt(extra).await;
+    assert!(
+        bodies
+            .iter()
+            .skip(1)
+            .any(|b| b.contains("## User instructions") && b.contains("always run cargo fmt")),
+        "expected user-instructions section in a session request: {bodies:?}",
+    );
+}
+
+#[tokio::test]
+async fn invalid_mode_fails_closed() {
+    let server = MockServer::start().await;
+    let mut extra = serde_json::Map::new();
+    extra.insert("mode".into(), json!("guided-typo"));
+    let res = CompatProvider.start(cfg(&server, extra)).await;
+    assert!(
+        res.is_err(),
+        "unparseable mode must error, not default to Do"
+    );
+    let err = res.err().unwrap();
+    assert!(err.to_string().contains("unrecognized mode"), "{err}");
+}

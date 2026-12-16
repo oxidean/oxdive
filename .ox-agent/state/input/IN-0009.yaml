@@ -1,0 +1,16 @@
+schema_version: 1
+request_id: IN-0009
+work_item_id: WI-0012
+run_id: run_1797372533785_c11486
+kind: approval
+question: WI-0012 voice pipeline verified green — approve ship?
+action:
+    type: transition
+    work_item_id: WI-0012
+    target: shipped
+status: approved
+answer: approved
+created_by: cli
+answered_by: jesse
+created_at: "2026-12-15T22:08:58Z"
+answered_at: "2026-12-15T22:09:01Z"

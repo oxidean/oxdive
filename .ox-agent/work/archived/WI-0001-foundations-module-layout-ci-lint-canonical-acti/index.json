@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "WI-0001",
+  "title": "Foundations: module layout, CI, lint, canonical action schema, Computer+Provider interfaces, fake computer",
+  "state": "archived",
+  "profile": "normal",
+  "current_stage": "shipping",
+  "created_at": "2026-12-15T15:22:14Z",
+  "updated_at": "2026-12-15T16:12:09Z",
+  "git_baseline": "1e1d098f85eb5c8d221a19c6930392b662e2aeff"
+}

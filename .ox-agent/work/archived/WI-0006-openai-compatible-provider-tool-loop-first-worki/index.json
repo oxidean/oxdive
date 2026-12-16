@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "WI-0006",
+  "title": "OpenAI-compatible provider + tool loop: first working agent",
+  "state": "archived",
+  "profile": "normal",
+  "current_stage": "shipping",
+  "created_at": "2026-12-15T15:22:14Z",
+  "updated_at": "2026-12-15T18:16:01Z"
+}
