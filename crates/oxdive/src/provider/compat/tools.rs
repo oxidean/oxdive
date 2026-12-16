@@ -404,12 +404,11 @@ mod wi0020_tests {
         fn walk(v: &serde_json::Value, tags: &mut Vec<String>) {
             if let serde_json::Value::Object(m) = v {
                 for (k, val) in m {
-                    if k == "action" {
-                        if let serde_json::Value::Object(am) = val {
-                            if let Some(serde_json::Value::String(tag)) = am.get("const") {
-                                tags.push(tag.clone());
-                            }
-                        }
+                    if k == "action"
+                        && let serde_json::Value::Object(am) = val
+                        && let Some(serde_json::Value::String(tag)) = am.get("const")
+                    {
+                        tags.push(tag.clone());
                     }
                     walk(val, tags);
                 }
