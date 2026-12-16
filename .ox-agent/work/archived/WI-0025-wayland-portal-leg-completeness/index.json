@@ -2,9 +2,9 @@
   "schema_version": 1,
   "id": "WI-0025",
   "title": "wayland portal leg completeness",
-  "state": "verifying",
+  "state": "archived",
   "profile": "normal",
-  "current_stage": "verification",
+  "current_stage": "shipping",
   "created_at": "2026-12-16T11:18:50Z",
-  "updated_at": "2026-12-16T15:12:47Z"
+  "updated_at": "2026-12-16T15:13:33Z"
 }

@@ -11,16 +11,16 @@ None without). Doc note on `pick_input`: portal legs never report
 `pointer_pos` (RemoteDesktop has no query — platform limit).
 
 ## ACs
-1. Ladder table is pure + hermetically tested: all 5 compositor ×
+1. ✅ Ladder table is pure + hermetically tested: all 5 compositor ×
    bus/unbus cells asserted.
-2. `Wlroots` falls back to portal when wlr leg fails (ladder order
+2. ✅ `Wlroots` falls back to portal when wlr leg fails (ladder order
    asserted; execution exercised via pick_input unit test with
    injected constructor? — execution seam tested via leg-order test;
    real construction is env-dependent).
-3. Events leg absent without bus on Wayland; present with bus — cap
+3. ✅ Events leg absent without bus on Wayland; present with bus — cap
    `global_hotkey` follows.
-4. Portal `pointer_pos` limit documented at the contract site.
-5. Gates: cargo test, clippy, fmt, deny.
+4. ✅ Portal `pointer_pos` limit documented at the contract site.
+5. ✅ Gates: cargo test, clippy, fmt, deny.
 
 ## Files
 `crates/oxdive/src/computer/linux/wayland_wlr.rs`,
