@@ -243,8 +243,13 @@ fn focus_path_in(
     let mut cur = focused;
     // Chain toward root; a wedged provider errors get_parent mid-way —
     // the partial prefix is still the honest answer (deepest-
-    // determinable granularity).
-    while !aut.compare_elements(&cur, root_el).unwrap_or(false) {
+    // determinable granularity). Depth cap: a cyclic provider must not
+    // loop forever — every iteration is a live COM call that can
+    // succeed.
+    for _ in 0..64 {
+        if aut.compare_elements(&cur, root_el).unwrap_or(false) {
+            break;
+        }
         leaf_first.push(role_of(&cur));
         match walker.get_parent(&cur) {
             Ok(p) => cur = p,

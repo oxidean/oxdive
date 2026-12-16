@@ -36,6 +36,18 @@ pub(crate) fn roles_to_path(mut leaf_first: Vec<String>) -> Vec<String> {
     leaf_first.iter().map(|r| r.to_lowercase()).collect()
 }
 
+/// Guarantee `leaf_first`'s outer segment is `app_role` — caps a
+/// complete parent chain or supplies the whole path when the element
+/// tier found nothing (deepest-determinable-prefix granularity). Pure;
+/// shared by every leg's focus query. Only real on macOS today — the
+/// AT-SPI/UIA legs build their own chains.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn cap_with_app(leaf_first: &mut Vec<String>, app_role: &str) {
+    if leaf_first.last() != Some(&app_role.to_lowercase()) {
+        leaf_first.push(app_role.to_lowercase());
+    }
+}
+
 /// An event from the global input listener (`takeover-detection` ADR).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputEvent {

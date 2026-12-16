@@ -258,15 +258,21 @@ async fn parent_role_path(
 ) -> Option<Vec<String>> {
     use atspi::proxy::accessible::ObjectRefExt;
     let root_path = root.inner().path().to_string();
+    let root_dest = root.inner().destination().to_string();
     let mut roles = Vec::new();
     let mut cur = hit.clone();
-    loop {
+    // Depth cap: a parent cycle or pathological chain must not loop
+    // forever — each iteration is a live IPC call that can succeed.
+    for _ in 0..MAX_DEPTH {
         let p = cur
             .clone()
             .into_accessible_proxy(conn.connection())
             .await
             .ok()?;
-        if p.inner().path().to_string() == root_path {
+        // Destination+path — paths alone can collide across bus names.
+        if p.inner().path().to_string() == root_path
+            && p.inner().destination().to_string() == root_dest
+        {
             break;
         }
         let role = tokio::time::timeout(IPC_TIMEOUT, p.get_role_name())
@@ -279,6 +285,9 @@ async fn parent_role_path(
             .await
             .ok()?
             .ok()?;
+    }
+    if roles.is_empty() {
+        return None;
     }
     Some(super::super::roles_to_path(roles))
 }
@@ -344,27 +353,65 @@ mod tests {
     #[test]
     fn roles_to_path_matches_selector_path_form() {
         // Contract 2: a produced path must be valid `AxSelector.path`
-        // input — roles lowercase, same matcher `path_satisfies` consumes.
+        // input — feed a real tree through `find_in_tree` and prove the
+        // path's ancestor subsequence matches (leaf segment excluded
+        // from ancestors, per the matcher).
         let path = crate::computer::roles_to_path(vec![
             "Edit".into(),
             "Frame".into(),
             "Application".into(),
         ]);
+        let tree = AxNode {
+            role: "desktop".into(),
+            name: None,
+            bounds: None,
+            value: None,
+            children: vec![AxNode {
+                role: "application".into(),
+                name: None,
+                bounds: None,
+                value: None,
+                children: vec![AxNode {
+                    role: "frame".into(),
+                    name: None,
+                    bounds: None,
+                    value: None,
+                    children: vec![AxNode {
+                        role: "edit".into(),
+                        name: None,
+                        bounds: Some(Rect {
+                            x: 1,
+                            y: 2,
+                            w: 3,
+                            h: 4,
+                        }),
+                        value: None,
+                        children: vec![],
+                    }],
+                }],
+            }],
+        };
+        // The parent of the focused leaf satisfies path minus its leaf
+        // segment — that's the re-resolvable selector consumers build.
         let sel = AxSelector {
             role: "edit".into(),
             name: None,
-            path: Some(path.clone()),
+            path: Some(path[..path.len() - 1].to_vec()),
             bounds_hint: None,
         };
-        // The matcher consumes `path` as lowercased ancestor roles —
-        // pin that our segments arrive in that form.
-        assert!(
-            path.iter()
-                .all(|s| s.chars().all(|c| c.is_lowercase() || !c.is_alphabetic()))
-        );
-        assert_eq!(
-            sel.path.as_deref().unwrap().last().map(String::as_str),
-            Some("edit")
-        );
+        assert!(crate::computer::resolve::find_in_tree(&tree, &sel).is_some());
+    }
+
+    #[test]
+    fn cap_with_app_supplies_prefix_when_element_tier_empty() {
+        // Deepest-prefix degrade: element tier found nothing ⇒ the app
+        // segment alone is still the honest answer.
+        let mut chain: Vec<String> = Vec::new();
+        crate::computer::cap_with_app(&mut chain, "application");
+        assert_eq!(chain, ["application"]);
+        // A full chain already ending at the app element isn't duped.
+        let mut chain = vec!["entry".into(), "frame".into(), "application".into()];
+        crate::computer::cap_with_app(&mut chain, "Application");
+        assert_eq!(chain, ["entry", "frame", "application"]);
     }
 }

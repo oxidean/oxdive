@@ -172,8 +172,6 @@ fn focus_path_in(provider: &dyn xa11y::Provider) -> Option<Vec<String>> {
     }
     // The app role caps the outer segment — either terminating a full
     // parent chain or alone when the element tier found nothing.
-    if leaf_first.last() != Some(&app_role) {
-        leaf_first.push(app_role);
-    }
+    super::super::cap_with_app(&mut leaf_first, &app_role);
     Some(super::super::roles_to_path(leaf_first))
 }
