@@ -4,4 +4,7 @@ Cross-platform (Linux / Windows / macOS) desktop agent in Rust on GPUI — a rev
 
 Provider-agnostic by design: OpenAI, Devin, Hermes, and any OpenAI-compatible endpoint (Ollama, Ninfer, LiteLLM, vLLM), plus local GUI models.
 
-Status: early planning/scaffolding. See [PLAN.md](PLAN.md) and `docs/research/` for the feature-match target and architecture.
+Status: pre-release — all planned work items shipped; CI green on Linux,
+Windows, and macOS legs incl. scripted + live-model e2e. See
+[PLAN.md](PLAN.md), `docs/research/` for the feature-match target and
+architecture, and `docs/manual-testing.md` for the first-run checklist.

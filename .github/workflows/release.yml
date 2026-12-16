@@ -1,7 +1,9 @@
 name: release
 
 # Tag v* publishes; workflow_dispatch dry_run exercises the whole pipeline
-# without gh-release/AUR side effects (release-workflow-topology ADR).
+# without gh-release side effects (release-workflow-topology ADR).
+# AUR publish is intentionally not wired — PKGBUILD+.SRCINFO ship as release
+# assets for a manual push (aur-package-shape ADR, deferred 2026-12).
 on:
   push:
     tags: ["v*"]
@@ -11,7 +13,7 @@ on:
         description: "dry-run version (e.g. 0.1.0)"
         required: true
       dry_run:
-        description: "skip gh release + AUR push"
+        description: "skip gh release"
         type: boolean
         default: true
 
@@ -114,7 +116,8 @@ jobs:
 
   build-macos:
     needs: version-check
-    runs-on: macos-latest
+    # matches ci.yml check-macos-native — macos-latest has shed queued jobs.
+    runs-on: macos-26
     env:
       VERSION: ${{ needs.version-check.outputs.version }}
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -143,7 +146,6 @@ jobs:
     env:
       VERSION: ${{ needs.version-check.outputs.version }}
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-      AUR_KEY: ${{ secrets.AUR_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -200,32 +202,6 @@ jobs:
             --generate-notes \
             dist/incoming/*.tar.gz dist/incoming/*.zip dist/incoming/*.dmg \
             dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD dist/aur-src/oxdive-PKGBUILD
-      - name: publish AUR (oxdive-bin)
-        if: env.AUR_KEY != '' && github.ref_type == 'tag' && inputs.dry_run != true
-        run: |
-          mkdir -p ~/.ssh && echo "$AUR_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
-          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
-          # AUR creates the repo on first authenticated push — clone fails
-          # until it exists, so fall back to init.
-          git clone ssh://aur@aur.archlinux.org/oxdive-bin.git aur-repo || \
-            (git init aur-repo && cd aur-repo && git remote add origin ssh://aur@aur.archlinux.org/oxdive-bin.git && cd ..)
-          cp dist/aur/PKGBUILD dist/aur/.SRCINFO aur-repo/
-          cd aur-repo
-          git config user.name "oxidean-ci" && git config user.email "ci@oxidean.dev"
-          git add -A && git commit -m "oxdive-bin v${VERSION}" && git push
-      - name: publish AUR (oxdive source-build)
-        if: env.AUR_KEY != '' && github.ref_type == 'tag' && inputs.dry_run != true
-        run: |
-          mkdir -p ~/.ssh && echo "$AUR_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
-          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
-          git clone ssh://aur@aur.archlinux.org/oxdive.git aur-src-repo || \
-            (git init aur-src-repo && cd aur-src-repo && git remote add origin ssh://aur@aur.archlinux.org/oxdive.git && cd ..)
-          cp dist/aur-src/PKGBUILD dist/aur-src/.SRCINFO aur-src-repo/
-          cd aur-src-repo
-          git config user.name "oxidean-ci" && git config user.email "ci@oxidean.dev"
-          git add -A && git commit -m "oxdive v${VERSION}" && git push
       - name: dry-run summary
         if: inputs.dry_run == true || github.ref_type != 'tag'
         run: find dist -type f | sort

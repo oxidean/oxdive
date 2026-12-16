@@ -62,6 +62,9 @@ cargo-dist (no Linux packages — #76).
    zip, PKGBUILD+`.SRCINFO`, `checksums.txt` (+GPG sig iff `GPG_PRIVATE_KEY`),
    `gh release create` with notes — skipped on `dry_run`. `publish-aur`: ssh
    push iff `AUR_KEY` set, else upload PKGBUILD dir as a release asset.
+   **Amended 2026-12-16 (Jesse): AUR publish deferred — the publish steps and
+   `AUR_KEY` are not wired; PKGBUILD+`.SRCINFO` always ship as release assets
+   for a manual push.**
 5. **Version sync** — release fails fast when tag `vX.Y.Z` ≠
    `cargo pkgid`-resolved `oxdive` version; one place (`cargo metadata`) is the
    source of truth.
