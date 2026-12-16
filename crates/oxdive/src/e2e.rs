@@ -64,7 +64,8 @@ fn pointer_pos() -> (i32, i32) {
 /// write path per the out-of-band probe principle.
 #[cfg(target_os = "macos")]
 fn pointer_pos() -> (i32, i32) {
-    use core_graphics::event::{CGEvent, CGEventSource, CGEventSourceStateID};
+    use core_graphics::event::CGEvent;
+    use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
     let src = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
         .expect("CGEventSource on macos");
     let event = CGEvent::new(src).expect("CGEvent::new on macos");
