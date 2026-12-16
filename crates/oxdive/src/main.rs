@@ -12,11 +12,15 @@ pub(crate) type HostComputer = computer::WindowsComputer;
 #[cfg(target_os = "macos")]
 pub(crate) type HostComputer = computer::MacComputer;
 mod doctor;
+#[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
+mod e2e;
 mod instructions;
 mod mcp;
 mod memory;
 mod provider;
 mod session;
+#[cfg(test)]
+mod testkit;
 mod ui;
 mod voice;
 

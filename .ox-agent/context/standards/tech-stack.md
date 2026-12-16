@@ -89,3 +89,13 @@ Debian/Ubuntu equivalents live in `docs/research/substrate.md`; CI images instal
 - **`enigo`'s `wayland` feature deps are `cfg(all(unix, not(macos)))`** — declaring `wayland` globally is harmless on macOS (no-op resolution).
 - **`Selector::parse` DSL**: `role[attr*=v]` + ` `/`>` combinators — `computer/xa11y_select.rs` (cfg unix) maps `AxSelector`→string; `Role::from_snake_case` handles role normalization.
 - **CGEventTap probe caveat**: `CGEventTap::new` succeeding requires the tap to be created on a thread with a runloop — our probe runs on whatever thread calls `probe_grants`; construction may legitimately fail headless → caps-false is the honest report.
+
+## E2e testing convention (WI-0030, 2026-12-16)
+
+- **`OXDIVE_TEST_DISPLAY=1` + `#[ignore]`** gates every display test; tests early-return without it. CI sets it under `dbus-run-session` + `xvfb-run` (linux) and on hosted `windows-latest` (real desktop).
+- **`e2e_` name prefix** = session-loop e2e in `crates/oxdive/src/e2e.rs` — real `HostComputer` + `SessionLoop` + `testkit::ScriptedSession`. CI runs them filtered + serialized: `cargo test -p oxdive e2e_ -- --ignored --test-threads 1` (one virtual display can't host parallel pointer tests).
+- **WSLg cannot run the frames test** — XWayland's root has no readable framebuffer (`xcb protocol error`); `has_frame` asserts are xvfb-CI-only by design. Move/deny/steer e2e DO run on WSLg (`DISPLAY=:0`); `pointer_pos` needs `xdotool` on PATH (`pacman -Sp xdotool` + `bsdtar -x` into `~/.local` for a no-sudo local copy; `libxdo.so` ships inside that package — set `LD_LIBRARY_PATH`).
+- **Deny semantics bite scripted waves**: a denied consequential action drops its whole pending tail — a `done` action trailing a denied move in the SAME wave never runs; script a second wave (the provider's results re-prompt pops it) or the loop waits forever.
+- **`testkit`** (`src/testkit.rs`, `#[cfg(test)]`) holds `ScriptedSession`/`Journal`/`ObsFacts`/`ScriptedUi`/`UiJournal` — journals `ReviewRequest`s typed, prompt observation facts (`has_frame`, dims, `has_ax`).
+- **Live-model leg** (`e2e-live` job): `services.ollama` + `curl /api/pull` for `qwen3-vl:4b` (smallest tool-calling vision model — `--vision` needs a VL model or ollama rejects image parts), `continue-on-error: true`, asserts `mode: ToolCalls` + `Done` in the log only.
+- **wiremock provider leg needs NO display** — keep such tests ungated (`provider/compat/tests.rs`), not behind `OXDIVE_TEST_DISPLAY`.

@@ -718,3 +718,44 @@ async fn invalid_mode_fails_closed() {
     let err = res.err().unwrap();
     assert!(err.to_string().contains("unrecognized mode"), "{err}");
 }
+
+/// Loop-level e2e (WI-0030 contract 3): real CompatProvider HTTP → real
+/// SessionLoop → real gate/executor — only the substrate is faked. Runs
+/// ungated in `cargo test --workspace`; no display needed.
+#[tokio::test]
+async fn e2e_compat_wiremock_tool_calls_reaches_done() {
+    let server = MockServer::start().await;
+    // Probe (`tool_choice:"required"`) + real turn — same response shape;
+    // the done action makes the loop terminate after executing.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tool_call_response(
+            json!({"actions": [{"action": "wait", "ms": 1},
+                              {"action": "done", "summary": "wiremock done"}]}),
+        )))
+        .expect(2)
+        .mount(&server)
+        .await;
+
+    let session = CompatProvider
+        .start(cfg(&server, Default::default()))
+        .await
+        .unwrap();
+    let (ui, _uj) = crate::testkit::ScriptedUi::approving();
+    let mut lp = crate::session::SessionLoop::new(
+        oxdive_core::fake::FakeComputer::new(),
+        oxdive_core::fake::FakeOverlay::new(),
+        session,
+        crate::session::SessionInput::default(),
+        ui,
+        false,
+        oxdive_core::SessionMode::Do,
+    )
+    .expect("loop constructs on fake full caps");
+    let status = lp
+        .run("wait a millisecond then finish")
+        .await
+        .expect("session ran");
+    assert_eq!(status, oxdive_core::provider::SessionStatus::Done);
+    server.verify().await;
+}

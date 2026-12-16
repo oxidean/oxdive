@@ -43,7 +43,11 @@ jobs:
         run: |
           OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
             sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
-                   xvfb-run -a cargo test -p oxdive -- --ignored'
+                   xvfb-run -a cargo test -p oxdive -- --ignored; \
+                   xvfb-run -a cargo test -p oxdive e2e_ -- --ignored --test-threads 1'
+      # WI-0030: session-loop e2e — serialized (one virtual display cannot
+      # host parallel pointer tests). The name-filtered run above is the
+      # authoritative e2e signal; the unfiltered run also catches them.
       - run: cargo deny check
       - run: cargo build --workspace
       - run: cargo doc -p oxdive-core --no-deps
@@ -101,6 +105,12 @@ jobs:
         run: cargo clippy --workspace -- -D warnings
       - name: cargo test workspace
         run: cargo test --workspace
+      # WI-0030: hosted windows runners have interactive desktops —
+      # SendInput + GetCursorPos work; same serialized e2e filter.
+      - name: session e2e tests
+        run: cargo test -p oxdive e2e_ -- --ignored --test-threads 1
+        env:
+          OXDIVE_TEST_DISPLAY: "1"
 
   # WI-0014: real macOS runner — xa11y-macos compiles an ObjC shim and
   # gpui links Metal/AppKit, so the workspace only compiles on a true
@@ -127,3 +137,52 @@ jobs:
           mkdir -p dist
           : > /tmp/oxdive-dummy
           bash packaging/macos/bundle.sh /tmp/oxdive-dummy 0.0.0 --dry-run
+
+  # WI-0030: live-model leg — real ollama service + real provider wire +
+  # real display. continue-on-error: LLM nondeterminism reports as an
+  # annotation, never a PR block (e2e-live-model-leg ADR).
+  e2e-live:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    services:
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
+    steps:
+      - uses: actions/checkout@v4
+      - uses: kunobi-ninja/kache-action@v1
+      - uses: dtolnay/rust-toolchain@stable
+      - name: system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config clang libclang-dev \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxkbcommon-x11-dev libvulkan-dev \
+            libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
+            libegl-dev libgl-dev libgbm-dev \
+            libasound2-dev libdbus-1-dev \
+            xvfb dbus-x11 at-spi2-core xdotool
+      - name: wait for ollama + pull qwen3-vl:4b
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:11434/api/version && break || sleep 2
+          done
+          # Pull via the API — no container-name dependency.
+          curl -fsS http://localhost:11434/api/pull \
+            -d '{"name":"qwen3-vl:4b","stream":false}'
+      - run: cargo build -p oxdive
+      # Thin liveness asserts: session reaches Done through the real
+      # tool-calls path. Never asserts model correctness.
+      - name: live session under xvfb
+        run: |
+          OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
+            sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
+                   xvfb-run -a timeout 300 ./target/debug/oxdive run \
+                     --base-url http://localhost:11434/v1 \
+                     --model qwen3-vl:4b --vision \
+                     "Wait 50 milliseconds, then emit the done action with a short summary." \
+                     2>&1 | tee /tmp/e2e-live.log'
+          grep -q "mode: ToolCalls" /tmp/e2e-live.log
+          grep -qE "status.*Done|Done" /tmp/e2e-live.log
