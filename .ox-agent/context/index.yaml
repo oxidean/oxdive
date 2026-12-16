@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T13:14:41Z"
+generated_at: "2026-12-16T13:28:10Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -358,8 +358,8 @@ files:
         - crates/oxdive/Cargo.toml
         - .github/workflows/ci.yml
     - path: context/specs/computer-substrate-on-macos.md
-      sha256: cb28e88541a1920a2eb97d5ccf75cbe9b2d15b9c43e29b6032d645502072deb5
-      bytes: 3996
+      sha256: 24f77539bce040607e69d20072756c888119032d34a6d8144c0e76fb8a00010c
+      bytes: 4083
       kind: spec
     - path: context/specs/computer-substrate-on-windows.md
       sha256: 198d3afff26a76767dd516a538fc172cdfdee4b051a3c0a9228ce9c628764067
@@ -391,8 +391,8 @@ files:
       bytes: 4960
       kind: spec
     - path: context/specs/foundations-module-layout-ci-lint-canonical-acti.md
-      sha256: 76857aa47dd3cc8f2d3da96f86f70630cd2470021f92466263c0b4d24fd47e6f
-      bytes: 9725
+      sha256: 983b6765e7f23cb0a322535b675dcac270ab892311778bb3dc563e812a054d94
+      bytes: 9777
       kind: spec
       covers:
         - crates/**
@@ -456,6 +456,10 @@ files:
         - crates/oxdive/src/ui/bar/shell.rs
         - crates/oxdive/src/provider/compat/mod.rs
         - crates/oxdive/src/provider/devin_cloud.rs
+    - path: context/specs/substrate-observe-partial-failure-degrade-with-w.md
+      sha256: 3e742aa9fbf7707a66249077d54176be3150ae6a0d173937763bb1ca348a326c
+      bytes: 3955
+      kind: spec
     - path: context/specs/voice-pipeline.md
       sha256: c5da7088e57f030df66930cb243e5b11516e689f861e207a00c5bba0c9c05a93
       bytes: 4466

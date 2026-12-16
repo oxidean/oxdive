@@ -120,7 +120,7 @@ Surfaced by the 2026-12-16 live smoke against `ninfer-serve` (qwen3.8-27b, OpenA
 | WI | Item | Evidence / rationale |
 |---|---|---|
 | WI-0017 | compat: resilient tool-mode probe (shipped) | Probe's `tool_choice:"required"` → ninfer 400 (`tool_choice_not_supported`) → false `JsonPrompt` degrade despite working native tools. Retry sans `tool_choice` (or `auto`) on 4xx; surface degradation reason |
-| WI-0018 | substrate: `observe()` partial-failure degrade | `c.frame().await?` propagates — a capture error drops the AX tree too; loop `.ok()` swallows silently. Degrade to `frame:None` + warn line |
+| WI-0018 | substrate: `observe()` partial-failure degrade (shipped) | `c.frame().await?` propagates — a capture error drops the AX tree too; loop `.ok()` swallows silently. Degrade to `frame:None` + warn line |
 | WI-0019 | perception: `screenshot`/`cursor_position` return real data | Both are `ok:true` no-ops (`enigo_input.rs`); `TurnResult` has no data payload. Model called `screenshot`, got "ok", saw nothing |
 | WI-0020 | compat: JsonPrompt schema communication + done ergonomics | Addendum references the tool schema but `tools:None` is sent — model hallucinated `mouse_move`/`dx/dy` → `Action::Unknown` tolerated as ok. Inline variant names; make `done.summary` optional (bare `done` cost 2 corrective turns) |
 | WI-0021 | AX: focus-path tracking | All three legs return `focus_path: None` (deferred at WI-2/11/14) |
