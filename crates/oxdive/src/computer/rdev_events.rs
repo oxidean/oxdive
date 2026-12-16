@@ -34,6 +34,10 @@ pub struct Chord {
     pub modifiers: Vec<Modifier>,
     /// Required press count within the window (double-esc = 2).
     pub count: u8,
+    /// Hold-to-speak: emit `ChordRelease` when the trigger or a
+    /// required modifier releases while held (`hold-to-speak-release`
+    /// ADR). Non-hold chords stay press-only.
+    pub hold: bool,
 }
 
 /// Pure chord tracker: feed rdev events, get fired ids. Hermetic —
@@ -42,6 +46,10 @@ pub struct ChordTracker {
     chords: Vec<Chord>,
     held_mods: Vec<Modifier>,
     last_esc: Option<std::time::Instant>,
+    /// Live hold — set when a `hold` chord's press fires; cleared
+    /// (emitting `ChordRelease`) when the trigger or a required
+    /// modifier releases. `Some` only for hold chords.
+    active_hold: Option<u32>,
 }
 
 impl ChordTracker {
@@ -51,6 +59,7 @@ impl ChordTracker {
             chords,
             held_mods: Vec::new(),
             last_esc: None,
+            active_hold: None,
         }
     }
 
@@ -68,8 +77,10 @@ impl ChordTracker {
         format!("{key:?}").to_lowercase()
     }
 
-    /// Feed one rdev event; `Some(id)` when a chord fires.
-    pub fn feed(&mut self, ev: &rdev::Event) -> Option<u32> {
+    /// Feed one rdev event; `Some` when a chord fires or a hold
+    /// ends. `Chord` on press-match; `ChordRelease` when a live
+    /// hold's trigger or required modifier releases.
+    pub fn feed(&mut self, ev: &rdev::Event) -> Option<InputEvent> {
         match ev.event_type {
             rdev::EventType::KeyPress(k) => {
                 if let Some(m) = Self::is_modifier(&k) {
@@ -78,13 +89,15 @@ impl ChordTracker {
                     }
                     return None;
                 }
-                let name = Self::key_name(&k);
                 for chord in &self.chords {
                     if Self::key_name(&k) == chord.trigger
                         && chord.modifiers.iter().all(|m| self.held_mods.contains(m))
                     {
                         if chord.count <= 1 {
-                            return Some(chord.id);
+                            if chord.hold {
+                                self.active_hold = Some(chord.id);
+                            }
+                            return Some(InputEvent::Chord(chord.id));
                         }
                         // multi-press within 600ms window
                         let now = std::time::Instant::now();
@@ -94,15 +107,31 @@ impl ChordTracker {
                         self.last_esc = Some(now);
                         if armed {
                             self.last_esc = None;
-                            return Some(chord.id);
+                            if chord.hold {
+                                self.active_hold = Some(chord.id);
+                            }
+                            return Some(InputEvent::Chord(chord.id));
                         }
                         return None;
                     }
-                    let _ = name;
                 }
                 None
             }
             rdev::EventType::KeyRelease(k) => {
+                if let Some(id) = self.active_hold {
+                    let chord = self.chords.iter().find(|c| c.id == id);
+                    let ends = chord.is_some_and(|c| {
+                        Self::key_name(&k) == c.trigger
+                            || Self::is_modifier(&k).is_some_and(|m| c.modifiers.contains(&m))
+                    });
+                    if ends {
+                        self.active_hold = None;
+                        if let Some(m) = Self::is_modifier(&k) {
+                            self.held_mods.retain(|h| *h != m);
+                        }
+                        return Some(InputEvent::ChordRelease(id));
+                    }
+                }
                 if let Some(m) = Self::is_modifier(&k) {
                     self.held_mods.retain(|h| *h != m);
                 }
@@ -181,12 +210,14 @@ impl RdevInputEvents {
                     trigger: "space".into(),
                     modifiers: vec![Modifier::Ctrl, Modifier::Alt],
                     count: 1,
+                    hold: false,
                 },
                 Chord {
                     id: 1,
                     trigger: "escape".into(),
                     modifiers: vec![],
                     count: 2,
+                    hold: false,
                 },
                 // WI-0012: mic toggle — Ctrl+Alt+V (press toggles;
                 // the tracker is press-only so hold-to-speak would
@@ -197,6 +228,7 @@ impl RdevInputEvents {
                     trigger: "keyv".into(),
                     modifiers: vec![Modifier::Ctrl, Modifier::Alt],
                     count: 1,
+                    hold: true,
                 },
             ],
             log,
@@ -217,8 +249,8 @@ fn classify_event(
     {
         return None;
     }
-    if let Some(id) = tracker.feed(ev) {
-        return Some(InputEvent::Chord(id));
+    if let Some(iev) = tracker.feed(ev) {
+        return Some(iev);
     }
     act_kind(&ev.event_type).map(|_| InputEvent::Activity)
 }
@@ -233,7 +265,7 @@ impl InputEvents for RdevInputEvents {
                 if let Some(iev) = classify_event(&ev, &mut tracker, &log) {
                     // Chords are sacred (blocking); Activity coalesces.
                     match iev {
-                        InputEvent::Chord(_) => {
+                        InputEvent::Chord(_) | InputEvent::ChordRelease(_) => {
                             let _ = tx.blocking_send(iev);
                         }
                         InputEvent::Activity => {
@@ -277,10 +309,11 @@ mod tests {
             trigger: "space".into(),
             modifiers: vec![Modifier::Ctrl, Modifier::Alt],
             count: 1,
+            hold: false,
         }]);
         assert_eq!(t.feed(&press(Key::ControlLeft)), None);
         assert_eq!(t.feed(&press(Key::Alt)), None);
-        assert_eq!(t.feed(&press(Key::Space)), Some(0));
+        assert_eq!(t.feed(&press(Key::Space)), Some(InputEvent::Chord(0)));
     }
 
     #[test]
@@ -290,6 +323,7 @@ mod tests {
             trigger: "space".into(),
             modifiers: vec![Modifier::Ctrl, Modifier::Alt],
             count: 1,
+            hold: false,
         }]);
         t.feed(&press(Key::ControlLeft));
         assert_eq!(t.feed(&press(Key::Space)), None);
@@ -302,6 +336,7 @@ mod tests {
             trigger: "space".into(),
             modifiers: vec![Modifier::Ctrl],
             count: 1,
+            hold: false,
         }]);
         t.feed(&press(Key::ControlLeft));
         t.feed(&release(Key::ControlLeft));
@@ -315,9 +350,10 @@ mod tests {
             trigger: "escape".into(),
             modifiers: vec![],
             count: 2,
+            hold: false,
         }]);
         assert_eq!(t.feed(&press(Key::Escape)), None);
-        assert_eq!(t.feed(&press(Key::Escape)), Some(1));
+        assert_eq!(t.feed(&press(Key::Escape)), Some(InputEvent::Chord(1)));
     }
 
     #[test]
@@ -331,10 +367,11 @@ mod tests {
             trigger: "keyv".into(),
             modifiers: vec![Modifier::Ctrl, Modifier::Alt],
             count: 1,
+            hold: false,
         }]);
         t.feed(&press(Key::ControlLeft));
         t.feed(&press(Key::Alt));
-        assert_eq!(t.feed(&press(Key::KeyV)), Some(2));
+        assert_eq!(t.feed(&press(Key::KeyV)), Some(InputEvent::Chord(2)));
     }
 
     #[test]
@@ -419,6 +456,7 @@ mod tests {
             trigger: "escape".into(),
             modifiers: vec![],
             count: 2,
+            hold: false,
         }]);
         let log = ActuationLog::new();
         log.record(ActKind::Key);
@@ -455,6 +493,7 @@ mod tests {
             trigger: "space".into(),
             modifiers: vec![Modifier::Ctrl],
             count: 1,
+            hold: false,
         }]);
         let log = ActuationLog::new();
         t.feed(&press(Key::ControlLeft));
@@ -475,18 +514,21 @@ pub(crate) fn macos_chords() -> Vec<Chord> {
             trigger: "space".into(),
             modifiers: vec![Modifier::Meta, Modifier::Alt],
             count: 1,
+            hold: false,
         },
         Chord {
             id: 1,
             trigger: "escape".into(),
             modifiers: vec![],
             count: 2,
+            hold: false,
         },
         Chord {
             id: 2,
             trigger: "keyv".into(),
             modifiers: vec![Modifier::Meta, Modifier::Alt],
             count: 1,
+            hold: true,
         },
     ]
 }
@@ -512,7 +554,7 @@ mod macos_tests {
         let mut t = ChordTracker::new(chords);
         assert_eq!(t.feed(&ev(Key::MetaLeft)), None);
         assert_eq!(t.feed(&ev(Key::Alt)), None);
-        assert_eq!(t.feed(&ev(Key::Space)), Some(0));
+        assert_eq!(t.feed(&ev(Key::Space)), Some(InputEvent::Chord(0)));
     }
 
     #[test]
@@ -522,5 +564,83 @@ mod macos_tests {
         assert_eq!(t.feed(&ev(Key::ControlLeft)), None);
         assert_eq!(t.feed(&ev(Key::Alt)), None);
         assert_eq!(t.feed(&ev(Key::Space)), None);
+    }
+}
+
+#[cfg(test)]
+mod hold_tests {
+    //! WI-0026 — hold-to-speak release semantics.
+    use super::*;
+    use rdev::{EventType, Key};
+
+    fn ev(t: EventType) -> rdev::Event {
+        rdev::Event {
+            time: std::time::SystemTime::now(),
+            name: None,
+            event_type: t,
+        }
+    }
+
+    fn mic_chord() -> Chord {
+        Chord {
+            id: 2,
+            trigger: "keyv".into(),
+            modifiers: vec![Modifier::Ctrl, Modifier::Alt],
+            count: 1,
+            hold: true,
+        }
+    }
+
+    #[test]
+    fn hold_chord_release_on_trigger() {
+        let mut t = ChordTracker::new(vec![mic_chord()]);
+        t.feed(&ev(EventType::KeyPress(Key::ControlLeft)));
+        t.feed(&ev(EventType::KeyPress(Key::Alt)));
+        assert_eq!(
+            t.feed(&ev(EventType::KeyPress(Key::KeyV))),
+            Some(InputEvent::Chord(2))
+        );
+        assert_eq!(
+            t.feed(&ev(EventType::KeyRelease(Key::KeyV))),
+            Some(InputEvent::ChordRelease(2))
+        );
+    }
+
+    #[test]
+    fn hold_chord_release_on_required_mod() {
+        // Releasing Ctrl while V is still held ends the hold too.
+        let mut t = ChordTracker::new(vec![mic_chord()]);
+        t.feed(&ev(EventType::KeyPress(Key::ControlLeft)));
+        t.feed(&ev(EventType::KeyPress(Key::Alt)));
+        t.feed(&ev(EventType::KeyPress(Key::KeyV)));
+        assert_eq!(
+            t.feed(&ev(EventType::KeyRelease(Key::ControlLeft))),
+            Some(InputEvent::ChordRelease(2))
+        );
+        // Already cleared — V's own release emits nothing further.
+        assert_eq!(t.feed(&ev(EventType::KeyRelease(Key::KeyV))), None);
+    }
+
+    #[test]
+    fn non_hold_chord_never_releases() {
+        let mut t = ChordTracker::new(vec![Chord {
+            id: 0,
+            trigger: "space".into(),
+            modifiers: vec![Modifier::Ctrl],
+            count: 1,
+            hold: false,
+        }]);
+        t.feed(&ev(EventType::KeyPress(Key::ControlLeft)));
+        assert_eq!(
+            t.feed(&ev(EventType::KeyPress(Key::Space))),
+            Some(InputEvent::Chord(0))
+        );
+        assert_eq!(t.feed(&ev(EventType::KeyRelease(Key::Space))), None);
+    }
+
+    #[test]
+    fn release_without_active_hold_is_none() {
+        let mut t = ChordTracker::new(vec![mic_chord()]);
+        assert_eq!(t.feed(&ev(EventType::KeyRelease(Key::KeyV))), None);
     }
 }

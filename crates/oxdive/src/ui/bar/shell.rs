@@ -148,6 +148,12 @@ pub fn open_shell(
                     InputEvent::Chord(2) => {
                         shell.update(cx, |s, cx| s.toggle_mic(cx));
                     }
+                    // Hold-to-speak end (hold-to-speak-release ADR) —
+                    // explicit End, not a toggle: a release while the
+                    // mic is already off must be a no-op.
+                    InputEvent::ChordRelease(2) => {
+                        shell.update(cx, |s, cx| s.release_mic(cx));
+                    }
                     other => {
                         let tx =
                             shell.update(cx, |s, _| s.session.as_ref().map(|h| h.proxy_tx.clone()));
@@ -250,6 +256,19 @@ impl Shell {
             None => self.bar.update(cx, |b, _| {
                 b.warn_line("voice disabled — set OXDIVE_VOICE=1")
             }),
+        }
+    }
+
+    /// `ChordRelease(2)` — hold-to-speak released. Explicit End only:
+    /// releasing while already off is a no-op (a press-only/toggle
+    /// user never sees releases affect state they didn't open).
+    pub fn release_mic(&mut self, cx: &mut Context<Self>) {
+        if self.mic_active
+            && let Some(v) = &self.voice
+        {
+            self.mic_active = false;
+            v.toggle(false);
+            self.bar.update(cx, |b, _| b.mic_active = false);
         }
     }
 
@@ -402,7 +421,8 @@ impl Shell {
 }
 
 /// Voice pipeline construction — `OXDIVE_VOICE=1` opts in;
-/// `OXDIVE_VOICE_ENGINE` (openai|whisper), `OXDIVE_VOICE_STT_MODEL`,
+/// `OXDIVE_VOICE_ENGINE` (openai|whisper — whisper needs the
+/// `voice-local` feature + `OXDIVE_VOICE_WHISPER_MODEL`), `OXDIVE_VOICE_STT_MODEL`,
 /// `OXDIVE_VOICE_API_KEY_ENV`, `OXDIVE_BASE_URL` configure the engine.
 /// `Err(Unsupported)` when disabled — callers warn + carry on.
 fn build_voice() -> oxdive_core::Result<crate::voice::ctrl::VoiceController> {
@@ -410,8 +430,20 @@ fn build_voice() -> oxdive_core::Result<crate::voice::ctrl::VoiceController> {
         return Err(oxdive_core::Error::Unsupported("voice disabled".into()));
     }
     if std::env::var("OXDIVE_VOICE_ENGINE").as_deref() == Ok("whisper") {
+        #[cfg(feature = "voice-local")]
+        {
+            let model = std::env::var("OXDIVE_VOICE_WHISPER_MODEL").map_err(|_| {
+                oxdive_core::Error::Unsupported(
+                    "OXDIVE_VOICE_WHISPER_MODEL unset — ggml model path".into(),
+                )
+            })?;
+            let engine = crate::voice::stt::LocalWhisper::new(std::path::Path::new(&model))?;
+            return crate::voice::ctrl::VoiceController::start(Box::new(engine));
+        }
+        #[cfg(not(feature = "voice-local"))]
         return Err(oxdive_core::Error::Unsupported(
-            "whisper engine not built".into(),
+            "whisper engine needs the voice-local feature — rebuild with --features voice-local"
+                .into(),
         ));
     }
     let engine: Box<dyn crate::voice::stt::SttEngine> =

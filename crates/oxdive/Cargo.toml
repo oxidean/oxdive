@@ -51,6 +51,9 @@ ashpd = { version = "0.13", default-features = false, features = [
     "raw_handle",
 ] }
 wl-cast = "0.2"
+# Optional — offline STT behind the `voice-local` feature
+# (hold-to-speak-release ADR): whisper.cpp compile cost stays opt-in.
+whisper-rs = { version = "0.16", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 xa11y = "0.16"
@@ -70,3 +73,8 @@ windows-sys = { version = "0.60", features = [
 oxdive-core = { version = "0.1.0", path = "../oxdive-core", features = ["test-support"] }
 wiremock = "0.6"
 tokio = { version = "1", features = ["full", "test-util"] }
+
+[features]
+default = []
+# Offline STT engine — `OXDIVE_VOICE_ENGINE=whisper` requires this.
+voice-local = ["dep:whisper-rs"]

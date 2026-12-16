@@ -388,9 +388,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         self.halt().await;
                         return Ok(SessionStatus::Done);
                     }
-                    // Other chords (summon = 0) belong to the bar (WI-4);
+                    // Other chords (summon = 0) and hold releases
+                    // (mic = 2) belong to the bar (WI-4, WI-0026);
                     // pause is Activity-driven only.
-                    InputEvent::Chord(_) => {}
+                    InputEvent::Chord(_) | InputEvent::ChordRelease(_) => {}
                     InputEvent::Activity => {
                         self.last_activity = Some(Instant::now());
                         if !self.paused {

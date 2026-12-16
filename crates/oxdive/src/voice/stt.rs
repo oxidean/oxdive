@@ -196,6 +196,133 @@ impl SttEngine for OpenAiStt {
     }
 }
 
+/// `LocalWhisper` — offline whisper.cpp STT (`hold-to-speak-release`
+/// ADR). `voice-local`-gated: the C++ build cost stays opt-in. PCM
+/// buffers exactly like `OpenAiStt`; `finish` runs `full()` once per
+/// utterance — batch, Final-only, same as the REST engine.
+#[cfg(feature = "voice-local")]
+pub struct LocalWhisper {
+    ctx: whisper_rs::WhisperContext,
+    buf: Vec<f32>,
+    truncated: bool,
+}
+
+#[cfg(feature = "voice-local")]
+impl LocalWhisper {
+    /// `model_path` — a ggml whisper model file; `Err` when absent or
+    /// unloadable (callers surface the error, never panic).
+    pub fn new(model_path: &std::path::Path) -> Result<Self> {
+        if !model_path.is_file() {
+            return Err(Error::Unsupported(format!(
+                "whisper model not found: {}",
+                model_path.display()
+            )));
+        }
+        let ctx = whisper_rs::WhisperContext::new_with_params(
+            model_path,
+            whisper_rs::WhisperContextParameters::default(),
+        )
+        .map_err(|e| Error::Substrate(format!("whisper load: {e}")))?;
+        Ok(Self {
+            ctx,
+            buf: Vec::new(),
+            truncated: false,
+        })
+    }
+}
+
+#[cfg(feature = "voice-local")]
+#[async_trait]
+impl SttEngine for LocalWhisper {
+    fn push(&mut self, pcm: &[f32]) {
+        let room = MAX_UTTERANCE_SAMPLES.saturating_sub(self.buf.len());
+        if room == 0 {
+            self.truncated = true;
+            return;
+        }
+        if pcm.len() > room {
+            self.buf.extend_from_slice(&pcm[..room]);
+            self.truncated = true;
+        } else {
+            self.buf.extend_from_slice(pcm);
+        }
+    }
+
+    async fn next_transcript(&mut self) -> Option<Transcript> {
+        None // batch engine — nothing until finish()
+    }
+
+    async fn finish(&mut self) -> Option<Transcript> {
+        if self.buf.is_empty() {
+            return None;
+        }
+        if self.truncated {
+            tracing::warn!(
+                "utterance truncated at {}s cap",
+                MAX_UTTERANCE_SAMPLES / 16_000
+            );
+            self.truncated = false;
+        }
+        let pcm = std::mem::take(&mut self.buf);
+        let mut state = match self.ctx.create_state() {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!("whisper state: {e}");
+                return None;
+            }
+        };
+        let mut params =
+            whisper_rs::FullParams::new(whisper_rs::SamplingStrategy::Greedy { best_of: 1 });
+        params.set_print_special(false);
+        params.set_print_progress(false);
+        params.set_print_realtime(false);
+        params.set_print_timestamps(false);
+        // whisper.cpp is CPU-blocking — keep the controller thread
+        // free by running inference on the blocking pool.
+        let r = tokio::task::spawn_blocking(move || {
+            state
+                .full(params, &pcm)
+                .map_err(|e| format!("{e}"))
+                .and_then(|_| {
+                    let n = state.full_n_segments();
+                    let mut text = String::new();
+                    for i in 0..n {
+                        if let Some(seg) = state.get_segment(i)
+                            && let Ok(t) = seg.to_str()
+                        {
+                            text.push_str(t);
+                        }
+                    }
+                    Ok(text)
+                })
+        })
+        .await;
+        match r {
+            Ok(Ok(text)) => {
+                let text = text.trim().to_string();
+                if text.is_empty() {
+                    None
+                } else {
+                    Some(Transcript::Final(text))
+                }
+            }
+            Ok(Err(e)) => {
+                tracing::warn!("whisper inference: {e}");
+                None
+            }
+            Err(e) => {
+                tracing::warn!("whisper join: {e}");
+                None
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.buf.clear();
+        self.truncated = false;
+    }
+}
+
 /// Scripted transcripts — tests and `voice-probe` plumbing.
 #[allow(dead_code)] // bin-crate pub used from tests only
 pub struct FakeStt {
@@ -288,5 +415,18 @@ mod tests {
             assert_eq!(f.finish().await, Some(Transcript::Final("b".into())));
             assert_eq!(f.finish().await, None);
         });
+    }
+}
+
+#[cfg(all(test, feature = "voice-local"))]
+mod local_whisper_tests {
+    use super::*;
+
+    #[test]
+    fn missing_model_errors() {
+        match LocalWhisper::new(std::path::Path::new("/nonexistent/ggml.bin")) {
+            Err(e) => assert!(e.to_string().contains("not found"), "{e}"),
+            Ok(_) => panic!("missing model must error"),
+        }
     }
 }

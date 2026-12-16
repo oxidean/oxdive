@@ -403,18 +403,21 @@ impl PortalInputEvents {
                     trigger: "LOGO".into(), // placeholder — real binding set by portal
                     modifiers: vec![],
                     count: 1,
+                    hold: false,
                 },
                 super::super::rdev_events::Chord {
                     id: 1,
                     trigger: "esc2".into(),
                     modifiers: vec![],
                     count: 2,
+                    hold: false,
                 },
                 super::super::rdev_events::Chord {
                     id: 2,
                     trigger: "mic".into(), // portal shortcut id; binding is portal-side
                     modifiers: vec![],
                     count: 1,
+                    hold: true,
                 },
             ],
         })
@@ -462,9 +465,31 @@ async fn portal_listen(shortcuts: Vec<(u32, String)>, tx: mpsc::Sender<InputEven
         .receive_activated()
         .await
         .map_err(|e| Error::Substrate(format!("receive_activated: {e}")))?;
-    while let Some(ev) = activated.next().await {
-        if let Ok(id) = ev.shortcut_id().parse::<u32>() {
-            let _ = tx.send(InputEvent::Chord(id)).await;
+    // Hold-to-speak (hold-to-speak-release ADR): the deactivated
+    // stream carries the release edge — absent implementations just
+    // never send, degrading to today's toggle behavior.
+    let mut deactivated = proxy
+        .receive_deactivated()
+        .await
+        .map_err(|e| Error::Substrate(format!("receive_deactivated: {e}")))?;
+    loop {
+        tokio::select! {
+            ev = activated.next() => match ev {
+                Some(e) => {
+                    if let Ok(id) = e.shortcut_id().parse::<u32>() {
+                        let _ = tx.send(InputEvent::Chord(id)).await;
+                    }
+                }
+                None => break,
+            },
+            ev = deactivated.next() => match ev {
+                Some(e) => {
+                    if let Ok(id) = e.shortcut_id().parse::<u32>() {
+                        let _ = tx.send(InputEvent::ChordRelease(id)).await;
+                    }
+                }
+                None => break,
+            },
         }
     }
     Ok(())

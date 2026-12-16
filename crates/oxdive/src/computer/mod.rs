@@ -53,6 +53,10 @@ pub(crate) fn cap_with_app(leaf_first: &mut Vec<String>, app_role: &str) {
 pub enum InputEvent {
     /// A registered chord fired (0 = summon, 1 = Esc×2 stop).
     Chord(u32),
+    /// A hold-flagged chord ended — the trigger or a required
+    /// modifier released while held (`hold-to-speak-release` ADR).
+    /// Non-hold chords never emit this.
+    ChordRelease(u32),
     /// Raw input activity not attributable to agent synthesis —
     /// the takeover-detection signal.
     Activity,
