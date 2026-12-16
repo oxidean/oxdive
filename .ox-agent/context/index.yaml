@@ -1,0 +1,415 @@
+schema_version: 1
+generated_at: "2026-12-16T03:29:27Z"
+files:
+    - path: context/decisions/acp-event-mapping.md
+      sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
+      bytes: 1189
+      kind: decision
+    - path: context/decisions/acp-perception-model.md
+      sha256: d682ba9b9777dda4506c20d07d4dc909c1db545b90298d454a637ca43ef7f2af
+      bytes: 1132
+      kind: decision
+    - path: context/decisions/acp-registry.md
+      sha256: b6ea0ef6343443344d52aab5ce87319a52d94b514652cd21c163a4f3fe2193e5
+      bytes: 1161
+      kind: decision
+    - path: context/decisions/acp-review-channel.md
+      sha256: ee519d5858883dc7b2fe3fb744c47bd7abbc5388c6d5815ddb324b55d1390472
+      bytes: 1319
+      kind: decision
+    - path: context/decisions/action-protocol.md
+      sha256: 53f05c931ddb1f98abc8221435a2d04bc76d5c150c4aa5bfc4c015f1f4900811
+      bytes: 3014
+      kind: decision
+    - path: context/decisions/agent-cursor-indicator.md
+      sha256: a744ea9f616adc4fdb23934206b09906470e3032b379f2778d5292d13676e249
+      bytes: 1280
+      kind: decision
+    - path: context/decisions/approval-model.md
+      sha256: 21523e9bba428928a01ffa36af87a5a8a15f47807f17ae3124ac5e5b66b65cc4
+      bytes: 1710
+      kind: decision
+    - path: context/decisions/aur-package-shape.md
+      sha256: c2ae4d70bf2b4aa44eda158b0e1d3b870dd300db0c3d42abf5009823fb541cbc
+      bytes: 1143
+      kind: decision
+    - path: context/decisions/ax-resolution.md
+      sha256: eb56538d1defae402896c05748b1ac2bf2c6c434142742f58b220e04298bd326
+      bytes: 1228
+      kind: decision
+    - path: context/decisions/bar-prompt-input.md
+      sha256: 94dfa3a78309332665310dc0d11b6014e6f57970a31f41cabf52f5771b679e0e
+      bytes: 1380
+      kind: decision
+    - path: context/decisions/bar-shell-topology.md
+      sha256: f35ca1e661f65d3fb189e93f8319380e577f61b2e9f67f1725224b8b939dfdab
+      bytes: 2050
+      kind: decision
+    - path: context/decisions/bar-ui-interaction.md
+      sha256: 25bff47dab3dd7a13414275df910fe882b20edca459517b1e8eefd1bbdd28018
+      bytes: 1909
+      kind: decision
+    - path: context/decisions/ci-and-lint.md
+      sha256: aa50de9f9ee64afd68efc13968dc20d7a72313e438b4128ea77ced47ba3389da
+      bytes: 2144
+      kind: decision
+    - path: context/decisions/compat-tool-surface.md
+      sha256: be078eb703ce99457935061909bf2e4844e836edf329e7766496c0d4d3139b86
+      bytes: 2188
+      kind: decision
+    - path: context/decisions/compat-transport.md
+      sha256: 8ce2dc2b79b234c8b50b35a25d503150d6d0d32536ea9cea16a196d170fe81b3
+      bytes: 1948
+      kind: decision
+    - path: context/decisions/crate-topology.md
+      sha256: 5b7ee5c2cc4c1c451db6217a71c0a34552c24d95f279b34be08732776e725181
+      bytes: 2028
+      kind: decision
+    - path: context/decisions/custom-instructions.md
+      sha256: 75327ab7abf1d8bfd56866ded298c472a4512e3d42fc743d3bd82f60cedb420c
+      bytes: 1799
+      kind: decision
+    - path: context/decisions/delegated-overlay.md
+      sha256: 2823103bdb655051bacb31f8be04cb5e597173490186d9826383673817f2a625
+      bytes: 1021
+      kind: decision
+    - path: context/decisions/delegated-poll-synthesis.md
+      sha256: ff058d679a4cc9f88c5c9c199d0b81b8a91a05c78b2df48c69174d416b7d4026
+      bytes: 2221
+      kind: decision
+    - path: context/decisions/devin-cloud-delegated-sessions.md
+      sha256: 68f34a554fa4c6c359ce83d72284bae4097a92ffe4de106632cf0552db8e7530
+      bytes: 2869
+      kind: decision
+    - path: context/decisions/executor-dispatch.md
+      sha256: 5909aec5bb26c298f482c7920a22ecac005a5019f7c9e73bb0bc5b4331d41f6f
+      bytes: 2720
+      kind: decision
+    - path: context/decisions/frame-diff.md
+      sha256: 0750f54a471e69474800d8ef7dc0f3b751470991018d5fd72bcff5d730d04dec
+      bytes: 972
+      kind: decision
+    - path: context/decisions/gate-ownership.md
+      sha256: 02efe71025affde1fffabc39d4e577a822345c1dc789a1c781d75a832997299c
+      bytes: 2435
+      kind: decision
+    - path: context/decisions/gui-model-dsl-coord-space.md
+      sha256: 8408d1252f925c550b8463f2a064db6fc0b975c5829640ebd87956ef7ed7556d
+      bytes: 1264
+      kind: decision
+    - path: context/decisions/gui-model-session-shape.md
+      sha256: 08f90325ff6f06843122e1cbd8bbed4a38f35d0ecfcdc291166696be7f81ef3b
+      bytes: 1352
+      kind: decision
+    - path: context/decisions/guide-actuation-disposition.md
+      sha256: 88a4302efdf9ad111d8726b29eba5056b210db030a78c4c08c049117377942dd
+      bytes: 1611
+      kind: decision
+    - path: context/decisions/guide-mode-enforcement.md
+      sha256: 88f681e58b0dd09caaf3a12fd4fbc9aa3cddf1f39b58b1d9e002811e82bf35a2
+      bytes: 1451
+      kind: decision
+    - path: context/decisions/guide-null-input.md
+      sha256: d08e6ee45809e218563ff093a2806df690572f911d5f019de141b4b92586f651
+      bytes: 972
+      kind: decision
+    - path: context/decisions/language-and-ui.md
+      sha256: 75941af681bc9aa163c7fefdfa335f4bfbfc1dacdfa84618e4fd5e03be32a871
+      bytes: 2306
+      kind: decision
+    - path: context/decisions/linux-backend-org.md
+      sha256: aae5622535158bcfd2405ec746b35a4bfdc1fbfc1f2c3c6048739dba67efa6ff
+      bytes: 1253
+      kind: decision
+    - path: context/decisions/macos-ax-leg.md
+      sha256: 84f24eb40d3307c4bc58f67451aad5cbb8ff956601514e145a632b50e20af8b9
+      bytes: 1240
+      kind: decision
+    - path: context/decisions/macos-chords.md
+      sha256: 28222d93dc007407af5fcbc7ad3203d2516596f237bbae3040a05b5fbf86bdd2
+      bytes: 915
+      kind: decision
+    - path: context/decisions/macos-clickthrough.md
+      sha256: 5ea5839b5d19465ba11c236497438b3d5c73c291621f14b0e29a8d09e50e4e5c
+      bytes: 1136
+      kind: decision
+    - path: context/decisions/macos-permissions.md
+      sha256: 78dcb0fec281a12b121f4bf30f235bd2c8e2550513468f69842cda9097585bd3
+      bytes: 1234
+      kind: decision
+    - path: context/decisions/macos-scope.md
+      sha256: c4e06941e44776ce59515bbccbdeb69cba7416e8e3471d191283db80971e000b
+      bytes: 1097
+      kind: decision
+    - path: context/decisions/macos-verification.md
+      sha256: cefc4a65a7f02eb10858001428628f21e7b31aa0153573a844136bff4151a49c
+      bytes: 1177
+      kind: decision
+    - path: context/decisions/mcp-tool-surface.md
+      sha256: ec682cda3054fc194c9460e3741de404a954f5c8d70f80712bcb8546788bf97a
+      bytes: 1311
+      kind: decision
+    - path: context/decisions/mid-run-steering.md
+      sha256: 8da01dcd9219b0e335e1fcd627a0f8e765ddb6b6548bea31af7100c92b2d83da
+      bytes: 2092
+      kind: decision
+    - path: context/decisions/onboarding-scope.md
+      sha256: f611171a7a969f63af4e34eccf46104d9560aeab517c7bd9b8951ff999358e8e
+      bytes: 1106
+      kind: decision
+    - path: context/decisions/os-strategy.md
+      sha256: 88ee0d66d5f2a141b5f0cef35e43d714ae11e1d7669ef28b9096af6d5dc5acf3
+      bytes: 2731
+      kind: decision
+    - path: context/decisions/overlay-availability.md
+      sha256: ac4934bb3d60b760f0b60393821fc382e9f976e726d7eb338fee5e47d5581bb9
+      bytes: 1099
+      kind: decision
+    - path: context/decisions/overlay-bridge.md
+      sha256: a42a777849bb6f18caa4f2fbb751514dad1ee605a54b5da5818f316c4c22bb20
+      bytes: 1417
+      kind: decision
+    - path: context/decisions/overlay-window-topology.md
+      sha256: 6f1c014b6759faa3c716d07c7b17b45769fcfc547e1413f783604d3da4d8933d
+      bytes: 1311
+      kind: decision
+    - path: context/decisions/packaging-engine.md
+      sha256: 8d576b15093cbcadda6131317e08793ed7419de80af086cc9e8374bf29144527
+      bytes: 1983
+      kind: decision
+    - path: context/decisions/provider-spi.md
+      sha256: 1c2197f5f1840d2c57e03a810675fb3e47d92195f9a0625a43d02fd2c9b504be
+      bytes: 2949
+      kind: decision
+    - path: context/decisions/release-signing-posture.md
+      sha256: d900e659ee7caf78f8890955f6115b36edbfdcc81936192159bd719275ebae02
+      bytes: 1598
+      kind: decision
+    - path: context/decisions/release-workflow-topology.md
+      sha256: a30233b3c4645572fe0973c62edec4c68e270b6bd3379538f7fa8a4fabf4adf4
+      bytes: 1514
+      kind: decision
+    - path: context/decisions/results-channel.md
+      sha256: ba057eae4adec779f64b0dc7c69e143de3d887bd798867f1ea393943320accbb
+      bytes: 2090
+      kind: decision
+    - path: context/decisions/safety-gate-placement.md
+      sha256: 54c60ac119d32f75dece24f9f2b896c29bb96e7c89bec682941e5a1401b1cc76
+      bytes: 1367
+      kind: decision
+    - path: context/decisions/session-loop-ownership.md
+      sha256: 81771e6ce932b01ad80bf54b73a78662e34c3a13a0905fdae7d5cbac5bb76a75
+      bytes: 1781
+      kind: decision
+    - path: context/decisions/session-memory.md
+      sha256: 9c262e8e04829e5f2ffa8d0012f5688dd65dff8aee11657d693542be65d65245
+      bytes: 1657
+      kind: decision
+    - path: context/decisions/session-mode-selection.md
+      sha256: 92a4cdd76b04d454259ded5cb7c87bf32922c08802d467227521bae7cbea7fb0
+      bytes: 1270
+      kind: decision
+    - path: context/decisions/shared-rdev-inputevents.md
+      sha256: 6731b2efaf363934eb55475368a703438b3ec19ba0511e3db7ec1efa55a92f48
+      bytes: 1453
+      kind: decision
+    - path: context/decisions/substrate-testing.md
+      sha256: 8180383e31c9671f0e44c9bbceada3ff816639e6ea5be3f6c6526e4c507b43d5
+      bytes: 1377
+      kind: decision
+    - path: context/decisions/takeover-detection.md
+      sha256: a2b2ca6800ae34b62b249779034356b092de686f2cbdd8afc04d026437b104a2
+      bytes: 2133
+      kind: decision
+    - path: context/decisions/voice-pipeline-shape.md
+      sha256: 1d63713495d6d9d50fa1ddf4724fc0fa6936a950d89cb6e7cb3c8e02d50709c6
+      bytes: 2005
+      kind: decision
+    - path: context/decisions/voice-transcript-delivery.md
+      sha256: 7d0b226b7e1de3cd22798b3ba50348d434a7c8290000c607403827c76c6a861c
+      bytes: 1651
+      kind: decision
+    - path: context/decisions/wayland-legs.md
+      sha256: 813d536f82e646f1fac867d1ed14e0fb8af7d9c61e578e8bd4258d8cf04be253
+      bytes: 1394
+      kind: decision
+    - path: context/decisions/windows-ax-leg.md
+      sha256: 2e3ae769cf4bd3d00c751de1505f193d5363dab0c23710801b331516e8735b12
+      bytes: 1439
+      kind: decision
+    - path: context/decisions/windows-clickthrough.md
+      sha256: 6e5783b0831a43e162c49b4d3ece8d6d28d08269614cba9b76ca5baa6eab0f45
+      bytes: 1207
+      kind: decision
+    - path: context/decisions/windows-scope.md
+      sha256: 3ca80b8f95e4d36e7bffb68fdff3d3406b39f54b9c0e6044468688cc88b77004
+      bytes: 1252
+      kind: decision
+    - path: context/decisions/windows-verification.md
+      sha256: 7d75696e73c3e3ecb5d61b920c765474ad5182a6f85802ce694c6b05b9282f52
+      bytes: 1721
+      kind: decision
+    - path: context/project.yaml
+      sha256: 8ba4d37f3421eb21136482b9206170736e7528eb8c0321f1795a63f6d36e63ee
+      bytes: 565
+      kind: project
+    - path: context/research/action-spaces.md
+      sha256: 42df159794fdc0f643e83a606008b17db5cd172aed4554bfdf50965d745ac5f3
+      bytes: 4058
+      kind: other
+    - path: context/research/gpui-overlay-mechanics.md
+      sha256: 86de4b47e5547f09733698f4289f43cf9268c7ecee0d9d332a19c8c4c2f1ec33
+      bytes: 4143
+      kind: other
+    - path: context/research/providers.md
+      sha256: 0dab6eae28332d6b68f7bd54c51ac7a368db5fd1ff176389edc4c30aaa1d78e8
+      bytes: 6279
+      kind: other
+    - path: context/research/rust-linux-substrate.md
+      sha256: cfec06da8e1acdb87e2b592a17f436848713f9a9575098427ac25125ea68bfba
+      bytes: 4306
+      kind: other
+    - path: context/research/skydive.md
+      sha256: b7bd95388c85841530454ea2d1cb425c953ff527b60ead7c1e68697724f65104
+      bytes: 5671
+      kind: other
+    - path: context/research/substrate.md
+      sha256: b5c2bbfddef2bb092b74b8543e64cdd89823c5425e2e52858f54efd8c9fbf0dc
+      bytes: 5370
+      kind: other
+    - path: context/specs/README.md
+      sha256: 8ca0caa948d3d256dc6bafe38c45bd9bda8377ea27f703de2d5393cb05af4a1c
+      bytes: 2212
+      kind: spec
+    - path: context/specs/acp-provider-mcp-computer-tools-server.md
+      sha256: 3a3732d4c58c2fe3b5e10f031825b8b79eff0f5d828749c9245a31a6d681a5e5
+      bytes: 5531
+      kind: spec
+    - path: context/specs/action-executor-safety-gate-consequential-review.md
+      sha256: 0276b585c5046aa726df65e85b60eb46977df570fcede6cfeb5f1a6816c8e61c
+      bytes: 4465
+      kind: spec
+      covers:
+        - crates/oxdive-core/src/safety/**
+        - crates/oxdive-core/src/lib.rs
+        - crates/oxdive/src/computer/mod.rs
+        - crates/oxdive/src/computer/linux/mod.rs
+        - crates/oxdive/src/computer/linux/x11.rs
+        - crates/oxdive/src/computer/linux/portal.rs
+        - crates/oxdive/src/computer/linux/wayland_wlr.rs
+        - crates/oxdive/tests/**
+    - path: context/specs/computer-substrate-on-linux-x11-capture-input-ho.md
+      sha256: fefd0d5cb899ae252654620575df8f95601e4e3e438f29fd1bfb0f5bfe0eabda
+      bytes: 5083
+      kind: spec
+      covers:
+        - crates/oxdive/src/computer/**
+        - crates/oxdive/Cargo.toml
+        - .github/workflows/ci.yml
+    - path: context/specs/computer-substrate-on-macos.md
+      sha256: cb28e88541a1920a2eb97d5ccf75cbe9b2d15b9c43e29b6032d645502072deb5
+      bytes: 3996
+      kind: spec
+    - path: context/specs/computer-substrate-on-windows.md
+      sha256: 198d3afff26a76767dd516a538fc172cdfdee4b051a3c0a9228ce9c628764067
+      bytes: 7135
+      kind: spec
+      covers:
+        - crates/oxdive/src/computer/mod.rs
+        - crates/oxdive/src/computer/rdev_events.rs
+        - crates/oxdive/src/computer/linux/x11.rs
+        - crates/oxdive/src/computer/windows/**
+        - crates/oxdive/src/ui/overlay/**
+        - crates/oxdive/src/ui/bar/**
+        - crates/oxdive/src/ui/mod.rs
+        - crates/oxdive/src/voice/**
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/Cargo.toml
+        - .github/workflows/ci.yml
+    - path: context/specs/devin-cloud-delegated-sessions.md
+      sha256: f9e030c7dfbb1638b2abf15f0281ee954fe703f1c22081b50d904182280b2676
+      bytes: 5948
+      kind: spec
+      covers:
+        - crates/oxdive/src/provider/devin_cloud.rs
+        - crates/oxdive/src/provider/mod.rs
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/src/provider/devin_cloud.rs (impl + inline wiremock tests)
+    - path: context/specs/floating-bar-ui-summon-prompt-field-session-view.md
+      sha256: d3aa3cce30cca7d0fb6a7d5ff3f85150f75e7db8cfc8a6e8d2756b24a0858418
+      bytes: 4960
+      kind: spec
+    - path: context/specs/foundations-module-layout-ci-lint-canonical-acti.md
+      sha256: 76857aa47dd3cc8f2d3da96f86f70630cd2470021f92466263c0b4d24fd47e6f
+      bytes: 9725
+      kind: spec
+      covers:
+        - crates/**
+        - .github/**
+        - Cargo.toml
+        - Cargo.lock
+        - deny.toml
+        - rustfmt.toml
+        - clippy.toml
+        - .gitattributes
+    - path: context/specs/gui-model-adapter-ui-tars-2-opencua.md
+      sha256: dc0b9b4c656ec2eb537181e2a14e539601418c9467b7ab252dd672394e89d7b8
+      bytes: 4292
+      kind: spec
+    - path: context/specs/guide-mode-annotate-only-no-actuation.md
+      sha256: 4405bd75443ee699cefd88c219e085aeab0e897cdf34f5cc67280355f2d41be0
+      bytes: 5067
+      kind: spec
+    - path: context/specs/openai-compatible-provider-tool-loop-first-worki.md
+      sha256: 4d23b61f8a39a1b1badfb11ca10cc7b02b219d8426cde46fa3543a3b59573674
+      bytes: 7772
+      kind: spec
+      covers:
+        - crates/oxdive-core/src/provider.rs
+        - crates/oxdive/src/provider/**
+        - crates/oxdive/src/session.rs
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/Cargo.toml
+        - .ox-agent/context/research/providers.md
+    - path: context/specs/overlay-annotations-agent-cursor-indicator.md
+      sha256: 10fde4a1004353162f6cf6baa9ab4ae0e85ff876b01907f1cd2e6852126e1a16
+      bytes: 5075
+      kind: spec
+      covers:
+        - crates/oxdive/src/ui/**
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/Cargo.toml
+        - Cargo.toml
+    - path: context/specs/packaging-goreleaser-nfpm-pkgbuild-aur-signing-n.md
+      sha256: a0ac15ec4d7deca6d940f003779e5a6eb6ec789ec3997f3019e40f2cd5f1085b
+      bytes: 5849
+      kind: spec
+      covers:
+        - packaging/**
+        - .github/workflows/release.yml
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/src/doctor.rs
+        - crates/oxdive/src/ui/bar/**
+        - docs/release-secrets.md
+        - packaging/gen-icons.sh
+    - path: context/specs/session-memory-custom-instructions-steering-poli.md
+      sha256: 10aecf1b0cd2e6ea4dcd070b35837def2c08f675931c4bc7d195125f5cb70027
+      bytes: 5003
+      kind: spec
+      covers:
+        - crates/oxdive/src/session.rs
+        - crates/oxdive/src/session_input.rs
+        - crates/oxdive/src/memory.rs
+        - crates/oxdive/src/instructions.rs
+        - crates/oxdive/src/main.rs
+        - crates/oxdive/src/ui/bar/shell.rs
+        - crates/oxdive/src/provider/compat/mod.rs
+        - crates/oxdive/src/provider/devin_cloud.rs
+    - path: context/specs/voice-pipeline.md
+      sha256: c5da7088e57f030df66930cb243e5b11516e689f861e207a00c5bba0c9c05a93
+      bytes: 4466
+      kind: spec
+    - path: context/standards/tech-stack.md
+      sha256: 34645b66d33da07074d866a91601426bb4f6fc0f427122bd43e638c943adbd9a
+      bytes: 8802
+      kind: standard

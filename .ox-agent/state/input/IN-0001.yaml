@@ -1,0 +1,15 @@
+schema_version: 1
+request_id: IN-0001
+work_item_id: WI-0006
+run_id: run_1797358338756_d8307b
+kind: decision
+question: 'Ship gate: WI-0006 is verified and review-clean — approve shipping it? (unblocks WI-0007/0009/0010)'
+options:
+    - ship WI-0006
+    - hold — something needs changing first
+status: answered
+answer: ship WI-0006
+created_by: ox-agent
+answered_by: jesse
+created_at: "2026-12-15T18:12:35Z"
+answered_at: "2026-12-15T18:15:51Z"

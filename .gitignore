@@ -1,0 +1,13 @@
+# Rust
+/target
+**/target
+
+# Packaging / build output
+/dist/
+/build/
+*.exe
+
+# OS noise
+.DS_Store
+Thumbs.db
+.tools/

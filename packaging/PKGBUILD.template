@@ -1,0 +1,22 @@
+# Template — rendered to PKGBUILD + .SRCINFO by gen-pkgbuild.sh.
+# oxdive-bin: repackages the GitHub-release binary tarball (per Arch -bin
+# convention; matches what goreleaser aurs: would emit).
+pkgname=oxdive-bin
+pkgver=${VERSION}
+pkgrel=1
+pkgdesc="Cross-platform computer-use agent — hotkey-summoned floating bar driving AI providers over your real screen"
+arch=('x86_64')
+url="https://github.com/oxidean/oxdive"
+license=('Apache-2.0')
+depends=('fontconfig' 'libxcb' 'libxkbcommon' 'wayland' 'dbus' 'at-spi2-core' 'alsa-lib' 'libglvnd')
+provides=('oxdive')
+conflicts=('oxdive')
+source=("${pkgname%-bin}-${pkgver}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/oxidean/oxdive/releases/download/v${pkgver}/oxdive-${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
+sha256sums=('${SHA256}')
+
+package() {
+  install -Dm755 "${srcdir}/oxdive" "${pkgdir}/usr/bin/oxdive"
+  install -Dm644 "${srcdir}/oxdive.desktop" "${pkgdir}/usr/share/applications/oxdive.desktop"
+  install -Dm644 "${srcdir}/icon.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/oxdive.png"
+  install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/oxdive/LICENSE"
+}

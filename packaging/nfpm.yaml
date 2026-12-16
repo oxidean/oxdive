@@ -1,0 +1,72 @@
+# nfpm config — deb/rpm/archlinux packages for the oxdive binary.
+# Rendered at release time: VERSION and RELEASE_ARCH are env-substituted
+# (nfpm expands ${VAR} in fields). The binary is staged at
+# dist/staged/oxdive by the assemble job.
+name: oxdive
+arch: ${RELEASE_ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: utils
+priority: optional
+maintainer: Oxidean <packages@oxidean.dev>
+description: |
+  Cross-platform computer-use agent — a hotkey-summoned floating bar that
+  drives AI providers (OpenAI-compatible, ACP, GUI models, Devin Cloud) over
+  your real screen with safety-gated actuation and overlay annotations.
+homepage: https://github.com/oxidean/oxdive
+license: Apache-2.0
+contents:
+  - src: dist/staged/oxdive
+    dst: /usr/bin/oxdive
+    file_info:
+      mode: 0755
+  - src: packaging/oxdive.desktop
+    dst: /usr/share/applications/oxdive.desktop
+  - src: packaging/icon.png
+    dst: /usr/share/icons/hicolor/256x256/apps/oxdive.png
+  - src: LICENSE
+    dst: /usr/share/licenses/oxdive/LICENSE
+# Per-format metadata lives in the format sections; depends can't go there —
+# nfpm routes per-format dependency lists through overrides: instead (package
+# names differ per distro family).
+deb:
+  fields:
+    Section: utils
+rpm:
+  group: Applications/Utilities
+archlinux: {}
+overrides:
+  deb:
+    depends:
+      - libxcb1
+      - libxkbcommon0
+      - libwayland-client0
+      - libdbus-1-3
+      - libatspi2.0-0
+      - libasound2
+      - libgl1
+      - libfontconfig1
+      - libxkbcommon-x11-0
+  rpm:
+    depends:
+      - libxcb
+      - libxkbcommon
+      - wayland
+      - dbus-libs
+      - at-spi2-core
+      - alsa-lib
+      - libglvnd
+      - fontconfig
+      - libxkbcommon-x11
+  archlinux:
+    depends:
+      - fontconfig
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+      - wayland
+      - dbus
+      - at-spi2-core
+      - alsa-lib
+      - libglvnd

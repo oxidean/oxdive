@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "WI-0008",
+  "title": "ACP provider + MCP computer-tools server",
+  "state": "archived",
+  "profile": "normal",
+  "current_stage": "shipping",
+  "created_at": "2026-12-15T15:22:14Z",
+  "updated_at": "2026-12-15T21:00:55Z"
+}

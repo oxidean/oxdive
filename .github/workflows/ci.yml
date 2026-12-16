@@ -1,0 +1,129 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: kunobi-ninja/kache-action@v1
+      - uses: dtolnay/rust-toolchain@stable
+
+      # System deps for gpui/xcap/ashpd/atspi + clang for libspa-sys bindgen.
+      # Arch equivalents live in .ox-agent/context/standards/tech-stack.md.
+      - name: system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config clang libclang-dev \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev \
+            libxcb1-dev libxkbcommon-x11-dev libvulkan-dev \
+            libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
+            libegl-dev libgl-dev libgbm-dev \
+            libasound2-dev libdbus-1-dev \
+            xvfb dbus-x11 at-spi2-core xdotool
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --workspace --all-features
+      # Display-gated substrate tests (substrate-testing ADR) — real X
+      # display + a11y bus under xvfb/dbus.
+      - name: substrate display tests
+        run: |
+          OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
+            sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
+                   xvfb-run -a cargo test -p oxdive -- --ignored'
+      - run: cargo deny check
+      - run: cargo build --workspace
+      - run: cargo doc -p oxdive-core --no-deps
+
+      # WI-0015 packaging smoke — real nfpm/PKGBUILD/shellcheck on a dummy
+      # payload, so every PR verifies the packaging surface without a
+      # release build (spec contract 7).
+      - name: packaging smoke
+        run: |
+          curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin nfpm
+          sudo apt-get install -y --no-install-recommends shellcheck
+          mkdir -p dist/staged /tmp/pkg-smoke
+          : > dist/staged/oxdive
+          for fmt in deb rpm archlinux; do
+            VERSION=0.0.0 RELEASE_ARCH=amd64 \
+              nfpm pkg -f packaging/nfpm.yaml -p $fmt -t "/tmp/pkg-smoke/oxdive.$fmt"
+          done
+          bash packaging/gen-pkgbuild.sh 0.0.0 deadbeef /tmp/pkg-smoke
+          grep -q 'pkgver=0.0.0' /tmp/pkg-smoke/PKGBUILD
+          shellcheck -S error packaging/*.sh packaging/macos/*.sh
+          echo "packaging smoke ok"
+
+  # Compile-only legs keep cfg-gated deps resolving before their
+  # substrates exist (WI-0011 Windows, WI-0014 macOS). Not a support claim.
+  check-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: kunobi-ninja/kache-action@v1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: rustup target add x86_64-pc-windows-msvc
+      # Hard gate: the contract crate must stay portable — passes today,
+      # fails loudly if OS/UI deps ever leak into core.
+      - name: cargo check oxdive-core (windows target)
+        run: cargo check -p oxdive-core --target x86_64-pc-windows-msvc
+      # Informational: the bin needs MSVC build tools (lib.exe) that Linux
+      # CI lacks — the hard gate is the windows-latest job below.
+      - name: cargo check workspace (windows target)
+        run: cargo check --workspace --target x86_64-pc-windows-msvc
+        continue-on-error: true
+
+  # WI-0011: real Windows runner — MSVC resource compiler (gpui.rc),
+  # SendInput/UIA substrate legs compile only under a true toolchain.
+  check-windows-native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo check workspace
+        run: cargo check --workspace
+      - name: cargo clippy
+        run: cargo clippy --workspace -- -D warnings
+      - name: cargo test workspace
+        run: cargo test --workspace
+
+  # WI-0014: real macOS runner — xa11y-macos compiles an ObjC shim and
+  # gpui links Metal/AppKit, so the workspace only compiles on a true
+  # macOS toolchain. TCC grants are unobtainable under SIP, so
+  # OXDIVE_TEST_DISPLAY runs assert the caps-false degrade path.
+  check-macos-native:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo check workspace
+        run: cargo check --workspace
+      - name: cargo clippy
+        run: cargo clippy --workspace -- -D warnings
+      - name: cargo test workspace
+        run: cargo test --workspace
+      - name: gated substrate tests (TCC-degrade asserts)
+        run: OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive -- --ignored --test-threads 1
+      # WI-0015: plist lints + bundle.sh dry-run (no signing on CI).
+      - name: packaging smoke
+        run: |
+          sed 's/${VERSION}/0.0.0/' packaging/macos/Info.plist > /tmp/Info.plist
+          plutil -lint /tmp/Info.plist
+          mkdir -p dist
+          : > /tmp/oxdive-dummy
+          bash packaging/macos/bundle.sh /tmp/oxdive-dummy 0.0.0 --dry-run

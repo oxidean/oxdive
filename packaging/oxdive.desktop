@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Oxdive
+GenericName=Desktop Agent
+Comment=Cross-platform computer-use agent — hotkey-summoned floating bar driving AI providers over your real screen
+Exec=oxdive
+Icon=oxdive
+Terminal=false
+Categories=Utility;Development;
+Keywords=agent;automation;computer-use;ai;
+StartupNotify=false
