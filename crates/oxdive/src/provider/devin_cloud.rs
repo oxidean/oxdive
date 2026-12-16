@@ -724,12 +724,13 @@ mod tests {
 
     // ── wiremock integration ─────────────────────────────────────────
 
-    /// `api_key_env` points at HOME — always set, so `key()` resolves
+    /// `api_key_env` points at PATH — always set on every platform
+    /// (HOME is absent on Windows runners), so `key()` resolves
     /// without env mutation (set_var is unsafe on this edition).
     fn session_with(base: &str) -> DevinCloudSession {
         let sc = cfg(serde_json::json!({
             "org": "org-t", "api_base": base, "poll_ms": 40,
-            "api_key_env": "HOME"
+            "api_key_env": "PATH"
         }));
         let dc = DevinCloudCfg::resolve(&sc).unwrap();
         let (tx, rx) = mpsc::channel(EVENTS_CAP);
@@ -750,7 +751,7 @@ mod tests {
             .and(wiremock::matchers::path("/v3/organizations/org-t/sessions"))
             .and(wiremock::matchers::header(
                 "authorization",
-                format!("Bearer {}", std::env::var("HOME").unwrap()),
+                format!("Bearer {}", std::env::var("PATH").unwrap()),
             ))
             .respond_with(
                 wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
