@@ -65,10 +65,12 @@ jobs:
       - run: cargo build --release --locked -p oxdive
       - name: stage + tarball
         run: |
-          mkdir -p dist/staged tarball/oxdive
+          mkdir -p dist/staged tarball
           cp target/release/oxdive dist/staged/oxdive
-          cp target/release/oxdive packaging/oxdive.desktop packaging/icon.png LICENSE tarball/oxdive/
-          tar -czf "dist/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -C tarball oxdive
+          # Flat tarball — install.sh and PKGBUILD both expect the binary at
+          # the archive root ($TMP/oxdive, ${srcdir}/oxdive).
+          cp target/release/oxdive packaging/oxdive.desktop packaging/icon.png LICENSE tarball/
+          tar -czf "dist/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -C tarball .
           ls -la dist/
       - uses: actions/upload-artifact@v4
         with:

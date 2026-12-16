@@ -16,6 +16,8 @@ pub struct Row {
     pub critical: bool,
     /// Deep-link URL (macOS) or remediation note shown when not `Ok`.
     pub remediation: Option<String>,
+    /// `--open` target — only ever a pane URL on macOS.
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,13 +56,8 @@ impl Report {
     pub fn open_urls(&self) -> Vec<String> {
         self.rows
             .iter()
-            .filter(|r| {
-                matches!(r.state, RowState::Missing | RowState::Warn)
-                    && r.remediation
-                        .as_deref()
-                        .is_some_and(|s| s.starts_with("x-apple."))
-            })
-            .map(|r| r.remediation.clone().unwrap())
+            .filter(|r| matches!(r.state, RowState::Missing | RowState::Warn))
+            .filter_map(|r| r.url.clone())
             .collect()
     }
 
@@ -174,6 +171,7 @@ fn rows_for_host(c: &crate::computer::MacComputer) -> Vec<Row> {
                 "prompts on first voice use — pane: {}",
                 panes::MICROPHONE
             )),
+            url: None,
         },
     ];
     rows.extend(caps_rows(&c.capabilities()));
@@ -191,6 +189,7 @@ fn grant_row(name: &str, granted: bool, pane: &'static str, critical: bool) -> R
         },
         critical,
         remediation: (!granted).then(|| format!("grant in System Settings: {pane}")),
+        url: (!granted).then(|| pane.to_string()),
     }
 }
 
@@ -218,6 +217,7 @@ fn caps_rows(caps: &oxdive_core::computer::ComputerCaps) -> Vec<Row> {
             },
             critical,
             remediation: (!ok).then(|| note.to_string()),
+            url: None,
         });
     };
     cap(
@@ -269,6 +269,7 @@ fn platform_note_row() -> Row {
             "X11: full support. Wayland: portal consent prompt on first capture/shortcut use"
                 .into(),
         ),
+        url: None,
     }
 }
 
@@ -282,6 +283,7 @@ fn platform_note_row() -> Row {
             "input to elevated windows needs a signed uiAccess build — inert on unsigned builds"
                 .into(),
         ),
+        url: None,
     }
 }
 
@@ -375,6 +377,7 @@ mod tests {
             state,
             critical,
             remediation: (state != RowState::Ok).then(|| format!("fix {name}")),
+            url: None,
         }
     }
 
@@ -429,13 +432,15 @@ mod tests {
                     name: "Screen Recording".into(),
                     state: RowState::Missing,
                     critical: true,
-                    remediation: Some(format!("grant: {}", panes::SCREEN_CAPTURE)),
+                    remediation: Some("grant in System Settings".into()),
+                    url: Some(panes::SCREEN_CAPTURE.into()),
                 },
                 Row {
                     name: "ax".into(),
                     state: RowState::Warn,
                     critical: false,
                     remediation: Some("just a note".into()),
+                    url: None,
                 },
             ],
         };
