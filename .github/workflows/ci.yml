@@ -127,7 +127,7 @@ jobs:
   # macOS toolchain. TCC grants are unobtainable under SIP, so
   # OXDIVE_TEST_DISPLAY runs assert the caps-false degrade path.
   check-macos-native:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
