@@ -167,6 +167,7 @@ pub struct UiJournal {
 pub struct ScriptedUi {
     answers: Mutex<VecDeque<bool>>,
     journal: Arc<UiJournal>,
+    park: bool,
 }
 
 impl ScriptedUi {
@@ -180,6 +181,20 @@ impl ScriptedUi {
         Self::decisions(vec![false])
     }
 
+    /// Review/ask park forever — models a user who never answers;
+    /// used with the halt chord to prove interruptibility.
+    pub fn parking() -> (Self, Arc<UiJournal>) {
+        let j = Arc::new(UiJournal::default());
+        (
+            Self {
+                answers: Mutex::new(VecDeque::new()),
+                journal: j.clone(),
+                park: true,
+            },
+            j,
+        )
+    }
+
     /// Explicit decision script — `pop_front`, default `false` when
     /// drained (a missed script entry fails closed, not open).
     pub fn decisions(decisions: Vec<bool>) -> (Self, Arc<UiJournal>) {
@@ -188,6 +203,7 @@ impl ScriptedUi {
             Self {
                 answers: Mutex::new(decisions.into()),
                 journal: j.clone(),
+                park: false,
             },
             j,
         )
@@ -203,11 +219,19 @@ impl UiSink for ScriptedUi {
             .unwrap()
             .push(format!("{:?}", req.action));
         self.journal.reviews.lock().unwrap().push(req.clone());
-        self.answers.lock().unwrap().pop_front().unwrap_or(false)
+        if self.park {
+            std::future::pending::<bool>().await
+        } else {
+            self.answers.lock().unwrap().pop_front().unwrap_or(false)
+        }
     }
     async fn ask(&mut self, question: &str) -> String {
         self.journal.asks.lock().unwrap().push(question.to_string());
-        "the answer".into()
+        if self.park {
+            std::future::pending::<String>().await
+        } else {
+            "the answer".into()
+        }
     }
     fn chunk(&mut self, text: &str) {
         self.journal.chunks.lock().unwrap().push(text.to_string());

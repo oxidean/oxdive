@@ -135,18 +135,32 @@ impl UiSink for ConsoleSink {
             "[review] action #{}: {:?} — approve? [y/N]",
             req.index, req.action
         );
-        let mut line = String::new();
-        if std::io::stdin().read_line(&mut line).is_err() {
-            return false;
+        // spawn_blocking — the future must stay poll-preemptible so the
+        // halt chord's select can abandon it (`halt-during-review` ADR).
+        // An abandoned read leaks one thread parked on stdin's lock;
+        // bounded-one-per-process because halt ends the session.
+        let line = tokio::task::spawn_blocking(|| {
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line).ok().map(|_| line)
+        })
+        .await
+        .ok()
+        .flatten();
+        match line {
+            Some(l) => matches!(l.trim(), "y" | "Y" | "yes" | "YES"),
+            None => false,
         }
-        matches!(line.trim(), "y" | "Y" | "yes" | "YES")
     }
 
     async fn ask(&mut self, question: &str) -> String {
         eprintln!("[agent asks] {question}");
-        let mut line = String::new();
-        let _ = std::io::stdin().read_line(&mut line);
-        line.trim().to_string()
+        tokio::task::spawn_blocking(|| {
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            line.trim().to_string()
+        })
+        .await
+        .unwrap_or_default()
     }
 
     fn chunk(&mut self, text: &str) {
@@ -193,6 +207,15 @@ pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     session: Box<dyn Session>,
     events: mpsc::Receiver<Event>,
     input_events: Option<mpsc::Receiver<InputEvent>>,
+    /// InputEvents consumed by review-site selects that aren't the
+    /// halt chord — replayed at the next main-select iteration
+    /// (`halt-during-review` ADR). Review-site polling reads the
+    /// channel only — reading the stash would re-consume what it
+    /// just stashed (livelock).
+    event_stash: VecDeque<InputEvent>,
+    /// Set when the chord fired inside a parked review/ask — the run
+    /// loop turns it into the shared halt body.
+    halt_requested: bool,
     texts: Option<mpsc::Receiver<String>>,
     ui: U,
     /// Whether the provider wants frames in observations (--vision).
@@ -239,6 +262,8 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             session,
             events,
             input_events: input.events,
+            event_stash: VecDeque::new(),
+            halt_requested: false,
             texts: input.texts,
             ui,
             vision,
@@ -334,6 +359,9 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     }
                     Some(Event::Permission { action, reason }) => {
                         self.on_permission(*action, reason).await;
+                        if self.halt_requested {
+                            return Ok(SessionStatus::Done);
+                        }
                     }
                     Some(Event::Status(s)) => self.ui.status(s),
                     Some(Event::Done { summary }) => {
@@ -354,12 +382,9 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         return Ok(SessionStatus::Done);
                     }
                 },
-                ie = next_input(&mut self.input_events) => match ie {
+                ie = next_input_or_stash(&mut self.input_events, &mut self.event_stash) => match ie {
                     InputEvent::Chord(1) => {
-                        self.ui.warn("stop chord — halting");
-                        let _ = self.session.cancel().await;
-                        self.gate.halt();
-                        self.ui.status(SessionStatus::Done);
+                        self.halt().await;
                         return Ok(SessionStatus::Done);
                     }
                     // Other chords (summon = 0) belong to the bar (WI-4);
@@ -395,6 +420,9 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                                 HeldItem::Batch(b) => self.on_batch(b).await,
                                 HeldItem::Permission(a, r) => {
                                     self.on_permission(*a, r).await;
+                                    if self.halt_requested {
+                                        return Ok(SessionStatus::Done);
+                                    }
                                     None
                                 }
                             };
@@ -463,6 +491,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             let out = GateRunner::process(records, &self.gate, app_key);
             self.accumulate(&out.executed, &mut acc, &mut done, guide_plan.as_ref())
                 .await;
+            if self.halt_requested {
+                self.halt().await;
+                return Some(SessionStatus::Done);
+            }
             if let Some(plan) = guide_plan.take() {
                 // Direct emphasis for targeted actuation — bypasses the
                 // executor, so resubmission tails can't relabel it.
@@ -512,6 +544,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                     let _ = self.executor.overlay().set_actuating(None).await;
                 }
                 self.accumulate(&recs, &mut acc, &mut done, None).await;
+                if self.halt_requested {
+                    self.halt().await;
+                    return Some(SessionStatus::Done);
+                }
             }
             if let Some(req) = out.review.first() {
                 // Review boundary — decide; on approve, run the vetted
@@ -522,7 +558,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 } else {
                     self.ui.warn("focused application: unknown");
                 }
-                let approved = self.ui.review(req).await;
+                let approved = match self.review_or_halt(req).await {
+                    Ok(a) => a,
+                    Err(ReviewHalt) => {
+                        self.halt().await;
+                        return Some(SessionStatus::Done);
+                    }
+                };
                 if approved {
                     // `focused-app-degrade` ADR: a real identity mints a
                     // session grant; unknown identity approves this one
@@ -547,6 +589,10 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                         let _ = self.executor.overlay().set_actuating(None).await;
                     }
                     self.accumulate(&recs, &mut acc, &mut done, None).await;
+                    if self.halt_requested {
+                        self.halt().await;
+                        return Some(SessionStatus::Done);
+                    }
                     if !out.pending_tail.is_empty() {
                         current = ActionBatch {
                             schema_version: SCHEMA_VERSION,
@@ -597,6 +643,60 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         }
     }
 
+    /// Shared halt body (`halt-during-review` ADR) — warn, cancel the
+    /// provider session, mark the gate terminal, surface Done.
+    async fn halt(&mut self) {
+        self.ui.warn("stop chord — halting");
+        let _ = self.session.cancel().await;
+        self.gate.halt();
+        self.ui.status(SessionStatus::Done);
+    }
+
+    /// `ui.review` racing the input channel: `Chord(1)` abandons the
+    /// (preemptible) review future; other InputEvents stash for the
+    /// main select. `Err(ReviewHalt)` = halted mid-review.
+    async fn review_or_halt(
+        &mut self,
+        req: &ReviewRequest,
+    ) -> std::result::Result<bool, ReviewHalt> {
+        let Self {
+            ui,
+            input_events,
+            event_stash,
+            ..
+        } = self;
+        loop {
+            tokio::select! {
+                biased;
+                ie = next_input(input_events) => match ie {
+                    InputEvent::Chord(1) => return Err(ReviewHalt),
+                    other => event_stash.push_back(other),
+                },
+                r = ui.review(req) => return Ok(r),
+            }
+        }
+    }
+
+    /// `ask` analogue of `review_or_halt` — same preemption shape.
+    async fn ask_or_halt(&mut self, question: &str) -> std::result::Result<String, ReviewHalt> {
+        let Self {
+            ui,
+            input_events,
+            event_stash,
+            ..
+        } = self;
+        loop {
+            tokio::select! {
+                biased;
+                ie = next_input(input_events) => match ie {
+                    InputEvent::Chord(1) => return Err(ReviewHalt),
+                    other => event_stash.push_back(other),
+                },
+                r = ui.ask(question) => return Ok(r),
+            }
+        }
+    }
+
     /// Executed/control records → TurnResult accumulation + control
     /// extraction. Callers push ONE TurnResult per provider batch.
     /// `plan` (Guide mode, first dispatch only) maps record indices back
@@ -638,7 +738,13 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 ExecRecord::Control { index, action } => match action {
                     Action::Done { summary } => *done = Some(summary.clone()),
                     Action::AskUser { question } => {
-                        let answer = self.ui.ask(question).await;
+                        let answer = match self.ask_or_halt(question).await {
+                            Ok(a) => a,
+                            Err(ReviewHalt) => {
+                                self.halt_requested = true;
+                                return;
+                            }
+                        };
                         // The answer goes back inside this batch's tool
                         // result — the provider's one pending call stays
                         // answered by its own TurnResult.
@@ -671,7 +777,15 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
         } else {
             self.ui.warn("focused application: unknown");
         }
-        if self.ui.review(&req).await {
+        let approved = match self.review_or_halt(&req).await {
+            Ok(a) => a,
+            Err(ReviewHalt) => {
+                self.halt().await;
+                self.halt_requested = true;
+                return;
+            }
+        };
+        if approved {
             if let Some(app) = &app {
                 self.gate.approve(&action, app);
             }
@@ -729,6 +843,23 @@ async fn next_input(rx: &mut Option<mpsc::Receiver<InputEvent>>) -> InputEvent {
             None => std::future::pending().await, // sender dropped — leg dead
         },
         None => std::future::pending().await,
+    }
+}
+
+/// Marker: the halt chord fired inside a parked review/ask —
+/// distinguishes "halted" from "answered" at wrapped call sites.
+struct ReviewHalt;
+
+/// Stash-first input poll (`halt-during-review` ADR): events a
+/// review-site select consumed but didn't act on replay here before
+/// the channel is polled again — nothing is eaten mid-review.
+async fn next_input_or_stash(
+    rx: &mut Option<mpsc::Receiver<InputEvent>>,
+    stash: &mut VecDeque<InputEvent>,
+) -> InputEvent {
+    match stash.pop_front() {
+        Some(e) => e,
+        None => next_input(rx).await,
     }
 }
 
@@ -970,6 +1101,89 @@ mod tests {
         let status = lo.run("x").await.unwrap();
         assert_eq!(status, SessionStatus::Done);
         assert!(*j.cancelled.lock().unwrap(), "session must be cancelled");
+    }
+
+    #[tokio::test]
+    async fn halt_chord_preempts_parked_review() {
+        // WI-0024: Esc×2 during a parked review must halt — today the
+        // review await sits outside the input select and the chord
+        // would be eaten until the user answers.
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel(16);
+        let (sess, j) = ScriptedSession::new(vec![
+            vec![batch(vec![click(1, 1, true)])],
+            vec![Event::Done {
+                summary: "d".into(),
+            }],
+        ]);
+        let (ui, _) = ScriptedUi::parking();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        // Chord lands before the review parks — it must not be eaten.
+        tx.send(InputEvent::Chord(1)).await.unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(5), lo.run("x"))
+            .await
+            .expect("halt chord must preempt a parked review")
+            .unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        assert!(*j.cancelled.lock().unwrap(), "halt must cancel");
+    }
+
+    #[tokio::test]
+    async fn review_select_stashes_non_halt_events() {
+        // AC2: an Activity arriving mid-review is stashed (not eaten);
+        // the racing Chord(1) still preempts. Exercises the helper
+        // directly — deterministic without timing tricks.
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel(16);
+        let (sess, _) = ScriptedSession::new(vec![vec![Event::Done {
+            summary: "d".into(),
+        }]]);
+        let (ui, _) = ScriptedUi::parking();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        tx.send(InputEvent::Activity).await.unwrap();
+        tx.send(InputEvent::Chord(1)).await.unwrap();
+        let req = ReviewRequest {
+            index: 0,
+            action: click(1, 1, true),
+        };
+        let out = lo.review_or_halt(&req).await;
+        assert!(matches!(out, Err(ReviewHalt)), "chord must preempt");
+        assert!(
+            matches!(lo.event_stash.front(), Some(InputEvent::Activity)),
+            "activity must be stashed for replay, got {:?}",
+            lo.event_stash
+        );
+        // And the stash pops before the channel — ordering preserved.
+        assert!(matches!(
+            next_input_or_stash(&mut lo.input_events, &mut lo.event_stash).await,
+            InputEvent::Activity
+        ));
     }
 
     #[tokio::test]
