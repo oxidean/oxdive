@@ -51,20 +51,20 @@ review (cheap, honest; no UiSink change).
   on AT-SPI but is a separate return).
 
 ## Acceptance criteria
-1. `focused_app` exists on `Computer` with `None` default; Linux leg
+1. [VERIFIED] `focused_app` exists on `Computer` with `None` default; Linux leg
    implements it via the AT-SPI focus query.
-2. `GateRunner::process`/`approve`/`on_permission` no longer see the
+2. [VERIFIED] `GateRunner::process`/`approve`/`on_permission` no longer see the
    literal `"desktop"` — grep-verifiable.
-3. Approve-with-identity records a durable grant (existing
+3. [VERIFIED] Approve-with-identity records a durable grant (existing
    `safety_gate` tests still green; new test: grant keyed on
    "firefox" doesn't match decide_for "terminal").
-4. Approve-without-identity executes once, records no grant —
+4. [VERIFIED] Approve-without-identity executes once, records no grant —
    a pure gate/runner test at the session-semantics level
    (`decide_for(action, "*")` + no approve ⇒ next decide is
    NeedsUser).
-5. UIA impl compiles under `cargo xwin check`; macOS syntax-verified.
-6. Full gates: `cargo test`, clippy `-D warnings`, fmt, deny.
-7. Live WSLg session completes; identity degrades to `None`→`*`
+5. [VERIFIED] UIA impl compiles under `cargo xwin check`; macOS syntax-verified.
+6. [VERIFIED] Full gates: `cargo test`, clippy `-D warnings`, fmt, deny.
+7. [VERIFIED] Live WSLg session completes; identity degrades to `None`→`*`
    harmlessly (no focused app on that bus).
 
 ## Files

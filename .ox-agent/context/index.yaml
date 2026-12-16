@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T14:31:17Z"
+generated_at: "2026-12-16T14:45:53Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -144,6 +144,18 @@ files:
     - path: context/decisions/focus-query-composition.md
       sha256: 8482aa55bbd62b37dbf9e7c6b5f7b4dbdefc954610871de73ef22ddf93ddc2a1
       bytes: 928
+      kind: decision
+    - path: context/decisions/focused-app-contract.md
+      sha256: 7a3a0206977c9a521f22d749d1daed4dd895d9398cc9da3a5c226e09d8bd8bc0
+      bytes: 895
+      kind: decision
+    - path: context/decisions/focused-app-degrade.md
+      sha256: a0cfbdd8c3b14e1caf98e8f54608257afde4eddc88e5bcea8a3d015ae9776a48
+      bytes: 953
+      kind: decision
+    - path: context/decisions/focused-app-identity-form.md
+      sha256: 5081f92e1b3d3cd7cea617b62908c3dbc3627471b425db87131b29e5b859941a
+      bytes: 624
       kind: decision
     - path: context/decisions/frame-diff.md
       sha256: 0750f54a471e69474800d8ef7dc0f3b751470991018d5fd72bcff5d730d04dec
@@ -510,6 +522,10 @@ files:
     - path: context/specs/perception-screenshot-and-cursor-position-return.md
       sha256: 33a1e0beddb9cf7735c44343f4abaa6d987bea5b7093d0b4bafbe61849a97b9a
       bytes: 3491
+      kind: spec
+    - path: context/specs/safety-real-focused-app-identity-for-grants.md
+      sha256: 0e7a43e3c60d5829f936a3680b0d7ded7a6aa12fe9f63155bae1f9f52c3e1365
+      bytes: 3652
       kind: spec
     - path: context/specs/session-memory-custom-instructions-steering-poli.md
       sha256: 10aecf1b0cd2e6ea4dcd070b35837def2c08f675931c4bc7d195125f5cb70027
