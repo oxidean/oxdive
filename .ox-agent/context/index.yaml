@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T03:29:27Z"
+generated_at: "2026-12-16T11:57:28Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -80,6 +80,26 @@ files:
     - path: context/decisions/devin-cloud-delegated-sessions.md
       sha256: 68f34a554fa4c6c359ce83d72284bae4097a92ffe4de106632cf0552db8e7530
       bytes: 2869
+      kind: decision
+    - path: context/decisions/e2e-ci-layout.md
+      sha256: 759a25094f54dbd74acdd29171385022cbf3d2022ee65e46710243c73acbfe1a
+      bytes: 992
+      kind: decision
+    - path: context/decisions/e2e-cross-os-matrix.md
+      sha256: 8708e0331aa126931ecd11c428ec9a4da99e8cbcda3560e5bdc73eb09eb86d02
+      bytes: 989
+      kind: decision
+    - path: context/decisions/e2e-gate-scripted-review.md
+      sha256: 7fa69eeb46cab3638fef2690a486bb9d30289187f8304d213fe5c0c0c7bcce8a
+      bytes: 882
+      kind: decision
+    - path: context/decisions/e2e-harness-home.md
+      sha256: 4017b51a8956bb25155af49f614c6dd911e7cdd4c48f5d556fd9eb84e72ae70d
+      bytes: 990
+      kind: decision
+    - path: context/decisions/e2e-live-model-leg.md
+      sha256: 4ea092f00b9cba1e5e3ab54a9cbc6d8f5536a4008fbc1af058df0530993da502
+      bytes: 1069
       kind: decision
     - path: context/decisions/executor-dispatch.md
       sha256: 5909aec5bb26c298f482c7920a22ecac005a5019f7c9e73bb0bc5b4331d41f6f
@@ -298,6 +318,17 @@ files:
         - crates/oxdive/src/computer/linux/portal.rs
         - crates/oxdive/src/computer/linux/wayland_wlr.rs
         - crates/oxdive/tests/**
+    - path: context/specs/ci-e2e-suite-scripted-session-loop-live-model-le.md
+      sha256: 81274ce5a714e99f55372387752df3a3ef67407fa444f341f50ce54bd2ec1a82
+      bytes: 7843
+      kind: spec
+      covers:
+        - crates/oxdive/src/testkit.rs
+        - crates/oxdive/src/e2e.rs
+        - crates/oxdive/src/session.rs
+        - crates/oxdive/src/main.rs
+        - .github/workflows/ci.yml
+        - .ox-agent/context/standards/tech-stack.md
     - path: context/specs/computer-substrate-on-linux-x11-capture-input-ho.md
       sha256: fefd0d5cb899ae252654620575df8f95601e4e3e438f29fd1bfb0f5bfe0eabda
       bytes: 5083
@@ -410,6 +441,6 @@ files:
       bytes: 4466
       kind: spec
     - path: context/standards/tech-stack.md
-      sha256: 34645b66d33da07074d866a91601426bb4f6fc0f427122bd43e638c943adbd9a
-      bytes: 8802
+      sha256: b89ba00ff4b8f5766558cae3a2170f760eb63ad771b21407df1f02eca6d20518
+      bytes: 10631
       kind: standard

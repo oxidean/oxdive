@@ -2,9 +2,11 @@
   "schema_version": 1,
   "id": "WI-0030",
   "title": "CI e2e suite — scripted session loop + live-model leg under virtual displays",
-  "state": "intake",
+  "state": "blocked",
   "profile": "normal",
-  "current_stage": "intake",
+  "current_stage": "shipping",
+  "blocked_from": "shipping",
   "created_at": "2026-12-16T11:24:03Z",
+  "updated_at": "2026-12-16T11:57:48Z",
   "git_baseline": "02fc9b1851dbbcbcc0c2aae88dec6beedb873d79"
 }

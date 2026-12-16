@@ -1,0 +1,9 @@
+schema_version: 1
+request_id: IN-0014
+work_item_id: WI-0030
+run_id: run_1797422177462_15bddb
+kind: clarification
+question: 'Ship gate: WI-0030 (CI e2e suite — scripted session loop + live-model leg under virtual displays) is verified and gate-green. Approve transition shipping->shipped?'
+status: pending
+created_by: ox-agent
+created_at: "2026-12-16T11:57:48Z"
