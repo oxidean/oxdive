@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:34:15Z"
+generated_at: "2026-12-16T15:37:29Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -589,6 +589,6 @@ files:
       bytes: 1234
       kind: spec
     - path: context/standards/tech-stack.md
-      sha256: b89ba00ff4b8f5766558cae3a2170f760eb63ad771b21407df1f02eca6d20518
-      bytes: 10631
+      sha256: cfa6cb21297ccad819a2e2c3f2e48636fff33e2ecd1e2110aba3b8185e81674c
+      bytes: 11101
       kind: standard

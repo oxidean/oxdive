@@ -199,3 +199,16 @@ jobs:
                      2>&1 | tee /tmp/e2e-live.log'
           grep -qE "mode: (ToolCalls|JsonPrompt)" /tmp/e2e-live.log
           grep -q "\[status\] Done" /tmp/e2e-live.log
+
+  # WI-0028 — granted-runtime validation on a self-hosted Mac holding
+  # the three TCC grants. DISPATCH-ONLY: never runs on PR/push — do
+  # not trigger before a runner labelled self-hosted+macOS exists with
+  # grants pre-configured on its GUI session (granted-macos-ci ADR).
+  granted-macos-e2e:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, macOS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: granted-runtime harness
+        run: bash packaging/macos/granted-check.sh

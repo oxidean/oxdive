@@ -6,8 +6,9 @@
 //! WSLg cannot run these — XWayland's root has no real framebuffer for
 //! capture, which is the exact blindness this suite exists to cover.
 //! CI's xvfb leg has a real framebuffer; hosted Windows runners have
-//! interactive desktops; macOS is excluded (no TCC grants under SIP —
-//! degrade asserts stay its coverage).
+//! interactive desktops; hosted macOS runners run the degrade contract
+//! (no TCC grants under SIP) — a granted Mac (manual or self-hosted)
+//! runs the full suite via packaging/macos/granted-check.sh.
 
 #[cfg(target_os = "linux")]
 use std::process::Command;
@@ -56,6 +57,19 @@ fn pointer_pos() -> (i32, i32) {
     use enigo::{Enigo, Mouse, Settings};
     let e = Enigo::new(&Settings::default()).expect("enigo on windows");
     e.location().expect("GetCursorPos")
+}
+
+/// macOS: direct `CGEventGetLocation` equivalent — a freshly created
+/// CGEvent carries the current cursor position. Kept off the enigo
+/// write path per the out-of-band probe principle.
+#[cfg(target_os = "macos")]
+fn pointer_pos() -> (i32, i32) {
+    use core_graphics::event::{CGEvent, CGEventSource, CGEventSourceStateID};
+    let src = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
+        .expect("CGEventSource on macos");
+    let event = CGEvent::new(src).expect("CGEvent::new on macos");
+    let p = event.location();
+    (p.x as i32, p.y as i32)
 }
 
 /// Pick a point a quarter into the primary display. `display_id` carries
