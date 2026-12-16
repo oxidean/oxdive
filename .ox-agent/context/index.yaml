@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:03:59Z"
+generated_at: "2026-12-16T15:08:01Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -325,6 +325,10 @@ files:
       sha256: a2b2ca6800ae34b62b249779034356b092de686f2cbdd8afc04d026437b104a2
       bytes: 2133
       kind: decision
+    - path: context/decisions/terminal-result-visibility.md
+      sha256: be9c2ad46964f65f076f53dfbda84a51a647c94396d90fb306db1a9a102aa6a4
+      bytes: 610
+      kind: decision
     - path: context/decisions/voice-pipeline-shape.md
       sha256: 1d63713495d6d9d50fa1ddf4724fc0fa6936a950d89cb6e7cb3c8e02d50709c6
       bytes: 2005
@@ -548,6 +552,10 @@ files:
         - crates/oxdive/src/ui/bar/shell.rs
         - crates/oxdive/src/provider/compat/mod.rs
         - crates/oxdive/src/provider/devin_cloud.rs
+    - path: context/specs/session-post-actuation-result-visibility-before.md
+      sha256: 414c2f32316b67836d97ef7cfa001e7e62ecd7e100f3098d22794dbe0668e884
+      bytes: 1222
+      kind: spec
     - path: context/specs/substrate-observe-partial-failure-degrade-with-w.md
       sha256: 3e742aa9fbf7707a66249077d54176be3150ae6a0d173937763bb1ca348a326c
       bytes: 3955
