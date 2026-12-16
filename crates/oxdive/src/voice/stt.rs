@@ -283,7 +283,7 @@ impl SttEngine for LocalWhisper {
             state
                 .full(params, &pcm)
                 .map_err(|e| format!("{e}"))
-                .and_then(|_| {
+                .map(|_| {
                     let n = state.full_n_segments();
                     let mut text = String::new();
                     for i in 0..n {
@@ -293,7 +293,7 @@ impl SttEngine for LocalWhisper {
                             text.push_str(t);
                         }
                     }
-                    Ok(text)
+                    text
                 })
         })
         .await;
