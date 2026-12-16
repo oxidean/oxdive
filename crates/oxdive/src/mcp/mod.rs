@@ -89,9 +89,20 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
         actions: args.actions,
     };
     let records = executor.run_batch(&batch).await;
+    // Same focused-app grant keying as the session loop
+    // (`focused-app-*` ADRs) — queried only when held actions exist.
+    let app = if records
+        .iter()
+        .any(|r| matches!(r, ExecRecord::NeedsReview { .. }))
+    {
+        executor.computer().focused_app().await
+    } else {
+        None
+    };
+    let app_key = app.as_deref().unwrap_or("*");
     let out = {
         let g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        GateRunner::process(records, &g, "desktop")
+        GateRunner::process(records, &g, app_key)
     };
     let mut rows = Vec::new();
     exec_rows(&out.executed, &mut rows);
@@ -122,8 +133,13 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
         };
         if approved {
             {
-                let mut g = gate.lock().unwrap_or_else(|e| e.into_inner());
-                g.approve(&req.action, "desktop");
+                // Identity mints a session grant; unknown identity
+                // approves this one action only — no `*` grant is ever
+                // recorded (`focused-app-degrade` ADR).
+                if let Some(app) = &app {
+                    let mut g = gate.lock().unwrap_or_else(|e| e.into_inner());
+                    g.approve(&req.action, app);
+                }
             }
             let one = ActionBatch {
                 schema_version: SCHEMA_VERSION,
@@ -137,9 +153,18 @@ pub async fn run_computer_tool<C: Computer, O: Overlay>(
                     actions: out.pending_tail.clone(),
                 };
                 let recs = executor.run_batch(&tail).await;
+                // Fresh decision point — re-query focus.
+                let app2 = if recs
+                    .iter()
+                    .any(|r| matches!(r, ExecRecord::NeedsReview { .. }))
+                {
+                    executor.computer().focused_app().await
+                } else {
+                    None
+                };
                 let sub = {
                     let g = gate.lock().unwrap_or_else(|e| e.into_inner());
-                    GateRunner::process(recs, &g, "desktop")
+                    GateRunner::process(recs, &g, app2.as_deref().unwrap_or("*"))
                 };
                 exec_rows(&sub.executed, &mut rows);
                 for r in &sub.review {
@@ -571,7 +596,11 @@ mod tests {
 
     #[tokio::test]
     async fn elicit_approval_executes_and_reports_rows() {
-        let executor = Executor::new(FakeComputer::new(), FakeOverlay::new());
+        // Identity set → the approval mints a durable app-scoped grant
+        // (WI-0023); a same-class action then skips review.
+        let computer = FakeComputer::new();
+        computer.set_focused_app(Some("test-app"));
+        let executor = Executor::new(computer, FakeOverlay::new());
         let gate = std::sync::Mutex::new(SafetyGate::new());
         let approve = |_: &ReviewRequest| -> BoxFuture<'static, bool> { Box::pin(async { true }) };
         let rows = run_computer_tool(

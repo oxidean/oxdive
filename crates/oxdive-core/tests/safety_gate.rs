@@ -315,7 +315,10 @@ fn unknown_identity_approve_once_records_no_grant() {
     // `approve` (no grant is recorded); the NEXT consequential action
     // still prompts. This test locks the gate-side semantic the loop
     // relies on — decide under "*" with no grants is NeedsUser, and
-    // nothing mints a wildcard grant implicitly.
+    // nothing mints a wildcard grant implicitly. The session-side
+    // skip branch (session.rs / mcp/mod.rs `if let Some(app)`) isn't
+    // unit-testable below the SessionLoop level — asserted by code
+    // review + grep-verifiable absence of a "*" approve call.
     let gate = SafetyGate::new();
     assert_eq!(gate.decide_for(&click(true), "*"), Verdict::NeedsUser);
     assert_eq!(gate.grants().count(), 0);

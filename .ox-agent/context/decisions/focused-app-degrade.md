@@ -15,3 +15,10 @@ consequential action re-prompts.
 - Gate's `approve()` signature stays; the loop simply skips the
   call when identity is unknown.
 - Review UX can display "unknown application" honestly.
+
+## Note — sampling instant
+Identity is sampled when the held batch is processed (prompt time),
+not when the user clicks approve. If the user switches focus
+mid-review the grant lands on the app focused at prompt time — the
+conservative direction (grant may be narrower than intended, never
+broader).

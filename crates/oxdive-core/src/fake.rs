@@ -26,6 +26,8 @@ struct FakeInner {
     journal: Mutex<Vec<Action>>,
     /// Each `act` call pops one scripted batch response; empty → per-action Ok.
     scripted_acts: Mutex<VecDeque<Result<Vec<Outcome>, String>>>,
+    /// `focused_app` answer — `None` (unknown) unless a test sets one.
+    focused_app: Mutex<Option<String>>,
 }
 
 impl FakeComputer {
@@ -85,6 +87,12 @@ impl FakeComputer {
             .push_back(Ok(outcomes));
     }
 
+    /// Set the focused-app identity `focused_app()` reports — grant-
+    /// keying tests set one; default `None` exercises the `*` degrade.
+    pub fn set_focused_app(&self, app: Option<&str>) {
+        *self.inner.focused_app.lock().expect("fake mutex poisoned") = app.map(str::to_string);
+    }
+
     /// Every action the substrate was asked to execute, in order.
     pub fn journal(&self) -> Vec<Action> {
         self.inner
@@ -111,6 +119,14 @@ impl Computer for FakeComputer {
                     warnings: Vec::new(),
                 })
             })
+    }
+
+    async fn focused_app(&self) -> Option<String> {
+        self.inner
+            .focused_app
+            .lock()
+            .expect("fake mutex poisoned")
+            .clone()
     }
 
     async fn act(&self, batch: &ActionBatch) -> crate::Result<Vec<Outcome>> {

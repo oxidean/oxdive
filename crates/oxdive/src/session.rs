@@ -448,8 +448,17 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             }
             // Focus-at-decision-time identity (`focused-app-contract`
             // ADR); `None` decides against the documented `*` unknown
-            // sentinel and records no durable grant on approve.
-            let app = self.executor.computer().focused_app().await;
+            // sentinel and records no durable grant on approve. Only
+            // queried when held actions exist — the focus query costs
+            // real IPC, and clean batches never consult it.
+            let app = if records
+                .iter()
+                .any(|r| matches!(r, ExecRecord::NeedsReview { .. }))
+            {
+                self.executor.computer().focused_app().await
+            } else {
+                None
+            };
             let app_key = app.as_deref().unwrap_or("*");
             let out = GateRunner::process(records, &self.gate, app_key);
             self.accumulate(&out.executed, &mut acc, &mut done, guide_plan.as_ref())
@@ -508,6 +517,11 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
                 // Review boundary — decide; on approve, run the vetted
                 // action then continue the loop on `pending_tail` (still
                 // unvetted → normal `run_batch` vetting).
+                if let Some(app) = &app {
+                    self.ui.warn(&format!("focused application: {app}"));
+                } else {
+                    self.ui.warn("focused application: unknown");
+                }
                 let approved = self.ui.review(req).await;
                 if approved {
                     // `focused-app-degrade` ADR: a real identity mints a

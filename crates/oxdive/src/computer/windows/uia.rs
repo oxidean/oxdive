@@ -258,7 +258,7 @@ fn process_name(pid: u32) -> Option<String> {
         if h.is_null() {
             return None;
         }
-        let mut buf = [0u16; 260];
+        let mut buf = vec![0u16; 32767];
         let mut len = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
         CloseHandle(h);
