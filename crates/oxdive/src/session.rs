@@ -179,6 +179,13 @@ pub struct SessionInput {
     pub texts: Option<mpsc::Receiver<String>>,
 }
 
+impl SessionInput {
+    /// No input channels — the common headless/test case.
+    pub fn none() -> Self {
+        Self::default()
+    }
+}
+
 /// The agent loop. Owns every moving part except the provider's wire.
 pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     executor: Executor<C, O>,

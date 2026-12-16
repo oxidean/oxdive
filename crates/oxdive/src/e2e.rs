@@ -115,7 +115,7 @@ async fn e2e_scripted_session_moves_pointer_with_real_frames() {
         computer,
         FakeOverlay::new(),
         Box::new(sess),
-        SessionInput::default(),
+        SessionInput::none(),
         ui,
         true, // vision — the real-frame assert needs it
         SessionMode::Do,
@@ -201,7 +201,7 @@ async fn e2e_review_denial_blocks_actuation() {
         computer,
         FakeOverlay::new(),
         Box::new(sess),
-        SessionInput::default(),
+        SessionInput::none(),
         ui,
         false,
         SessionMode::Do,
@@ -223,6 +223,12 @@ async fn e2e_review_denial_blocks_actuation() {
     );
 }
 
+thread_local! {
+    /// `caps.ax` captured before the computer moves into the loop — the
+    /// ax assert needs it after `computer` is consumed.
+    static CAPS_AX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// `vision: false` must keep frames out of the observation — and the
 /// ax-leg answer stays whatever the bus gave (independent of WI-0018's
 /// observe-degrade fix).
@@ -237,6 +243,7 @@ async fn e2e_ax_only_observation() {
         eprintln!("skipping — no input leg");
         return;
     }
+    CAPS_AX.with(|c| c.set(computer.capabilities().ax));
     let (sess, j) = ScriptedSession::new(vec![vec![batch(vec![Action::Done {
         summary: "observed".into(),
     }])]]);
@@ -245,7 +252,7 @@ async fn e2e_ax_only_observation() {
         computer,
         FakeOverlay::new(),
         Box::new(sess),
-        SessionInput::default(),
+        SessionInput::none(),
         ui,
         false, // vision off
         SessionMode::Do,
@@ -256,8 +263,16 @@ async fn e2e_ax_only_observation() {
 
     let obs_facts = j.observations.lock().unwrap();
     assert!(!obs_facts.is_empty());
+    let caps_ax = CAPS_AX.with(|c| c.get());
     for f in obs_facts.iter() {
         assert!(!f.has_frame, "vision:false still carried a frame");
+        // `has_ax` can't be hard-asserted — a live at-spi bus may still
+        // return an empty tree (ax_leg_reports_tree_or_clean_error). The
+        // enforceable direction: an ax tree implies the leg existed.
+        assert!(
+            !f.has_ax || caps_ax,
+            "ax tree arrived without the ax cap — hint not honored"
+        );
     }
 }
 

@@ -47,7 +47,8 @@ Extracts the test module's machinery into a reusable, e2e-consumable shape:
   (captured from `Prompt.observation` — the journal currently keeps only
   text+summaries, which is why this is an extraction not a reuse).
 - `ScriptedUi` — `UiSink` impl: `review()` pops scripted `bool`s from a
-  `VecDeque` (default `true` when drained), journals every `ReviewRequest`
+  `VecDeque` (**default `false` when drained** — a missed script entry
+  fails closed, never silently approves), journals every `ReviewRequest`
   (`index`, action clone); `ask()` returns a scripted answer; `status`/`warn`
   journal too. The `ReviewRequest` journal is the gate-coverage surface.
 - `SessionInput` builders stay as today (callers make channels) — testkit adds
@@ -81,8 +82,10 @@ mirroring `computer/linux/mod.rs`'s `display_tests` convention. Suite:
   assert `run()` still reaches `Done`, the pointer never moved, and the
   journal shows the review was asked.
 - **`e2e_ax_only_observation`** — loop with `vision:false`; assert
-  `has_frame == false` && (`has_ax == true` on hosts with a bus) — decouples
-  the suite from WI-0018's observe-degrade fix.
+  `has_frame == false` on every prompt && `has_ax ⇒ caps.ax` (a live
+  at-spi bus can return an *empty* tree, so `has_ax` itself can't be
+  hard-asserted — the enforceable direction is that a tree implies the
+  leg existed). Decouples the suite from WI-0018's observe-degrade fix.
 - **`e2e_steer_mid_run`** (cheap — `texts` channel already exists): a scripted
   text lands between waves; assert `journal.steers` got it.
 
@@ -110,10 +113,14 @@ loop classifies `ToolCalls` mode, executes, reaches `Done`. No display, no
 - `check-macos-native`: unchanged (degrade asserts already run there).
 - New job `e2e-live` (linux), `continue-on-error: true`:
   `services: ollama: { image: ollama/ollama, ports: [11434] }` → health-wait →
-  `docker exec` pull `qwen3:4b` → `cargo build` → `xvfb-run -a
-  OXDIVE_BASE_URL=http://localhost:11434/v1 OXDIVE_MODEL=qwen3:4b
-  ./target/debug/oxdive run --vision "<task>"`. Asserts: exit 0 and log
-  contains `mode: ToolCalls`/`Done`. Never asserts model correctness.
+  `curl /api/pull` for `qwen3-vl:4b` (a VL tag — `--vision` image parts
+  need a vision model; `qwen3:4b` is text-only) → `cargo build` →
+  `xvfb-run -a ./target/debug/oxdive run --base-url
+  http://localhost:11434/v1 --model qwen3-vl:4b --vision "<task>"`
+  (flags — `cmd_run` doesn't read `OXDIVE_BASE_URL`/`OXDIVE_MODEL`).
+  Asserts: exit 0 and log contains `mode: ToolCalls` + `[status] Done`
+  (the ConsoleSink status format — a bare `Done` grep can match summary
+  text). Never asserts model correctness.
 
 ### 5. Docs
 

@@ -43,11 +43,12 @@ jobs:
         run: |
           OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
             sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
-                   xvfb-run -a cargo test -p oxdive -- --ignored; \
-                   xvfb-run -a cargo test -p oxdive e2e_ -- --ignored --test-threads 1'
+                   xvfb-run -a timeout 300 cargo test -p oxdive -- --ignored --skip e2e_; \
+                   xvfb-run -a timeout 300 cargo test -p oxdive e2e_ -- --ignored --test-threads 1'
       # WI-0030: session-loop e2e — serialized (one virtual display cannot
-      # host parallel pointer tests). The name-filtered run above is the
-      # authoritative e2e signal; the unfiltered run also catches them.
+      # host parallel pointer tests). The unfiltered run must --skip e2e_
+      # or it executes them with default parallelism and pointer asserts
+      # race on the single display.
       - run: cargo deny check
       - run: cargo build --workspace
       - run: cargo doc -p oxdive-core --no-deps
@@ -108,7 +109,7 @@ jobs:
       # WI-0030: hosted windows runners have interactive desktops —
       # SendInput + GetCursorPos work; same serialized e2e filter.
       - name: session e2e tests
-        run: cargo test -p oxdive e2e_ -- --ignored --test-threads 1
+        run: timeout 300 cargo test -p oxdive e2e_ -- --ignored --test-threads 1
         env:
           OXDIVE_TEST_DISPLAY: "1"
 
@@ -185,4 +186,4 @@ jobs:
                      "Wait 50 milliseconds, then emit the done action with a short summary." \
                      2>&1 | tee /tmp/e2e-live.log'
           grep -q "mode: ToolCalls" /tmp/e2e-live.log
-          grep -qE "status.*Done|Done" /tmp/e2e-live.log
+          grep -q "\[status\] Done" /tmp/e2e-live.log

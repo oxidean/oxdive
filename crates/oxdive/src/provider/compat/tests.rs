@@ -746,7 +746,7 @@ async fn e2e_compat_wiremock_tool_calls_reaches_done() {
         oxdive_core::fake::FakeComputer::new(),
         oxdive_core::fake::FakeOverlay::new(),
         session,
-        crate::session::SessionInput::default(),
+        crate::session::SessionInput::none(),
         ui,
         false,
         oxdive_core::SessionMode::Do,
@@ -758,4 +758,24 @@ async fn e2e_compat_wiremock_tool_calls_reaches_done() {
         .expect("session ran");
     assert_eq!(status, oxdive_core::provider::SessionStatus::Done);
     server.verify().await;
+    // Done alone can't prove the mode — a JsonPrompt fallback also
+    // terminates. Pin ToolCalls classification: the probe POST carried
+    // `tool_choice:"required"` and a turn POST carried the tools array.
+    let bodies: Vec<String> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| String::from_utf8_lossy(&r.body).into_owned())
+        .collect();
+    assert!(
+        bodies
+            .iter()
+            .any(|b| b.contains("\"tool_choice\":\"required\"")),
+        "probe never asked tool_choice:required — {bodies:?}"
+    );
+    assert!(
+        bodies.iter().any(|b| b.contains("\"tools\"")),
+        "no request carried the tools array — {bodies:?}"
+    );
 }
