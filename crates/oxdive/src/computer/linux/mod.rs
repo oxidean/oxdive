@@ -112,40 +112,52 @@ impl Computer for LinuxComputer {
             Some(c) => c.displays().unwrap_or_default(),
             None => Vec::new(),
         };
+        // WI-0018: failed channels degrade to warnings — surviving
+        // channels still return. Err only when every requested
+        // channel failed.
+        let mut warnings = Vec::new();
         let frame = if hint.frame {
             match &self.capture {
-                Some(c) => c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await?,
+                Some(c) => match c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await {
+                    Ok(f) => f,
+                    Err(e) => {
+                        warnings.push(format!("capture failed: {e}"));
+                        None
+                    }
+                },
                 None => None,
             }
         } else {
             None
         };
-        if let Some(f) = frame {
-            let (frame, _diff) = self.diff_frame(f).await;
-            return Ok(Observation {
-                frame: Some(frame),
-                ax: if hint.ax {
-                    match &self.ax {
-                        Some(a) => a.tree().await.ok(),
-                        None => None,
+        let ax = if hint.ax {
+            match &self.ax {
+                Some(a) => match a.tree().await {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        warnings.push(format!("ax tree failed: {e}"));
+                        None
                     }
-                } else {
-                    None
                 },
-                displays,
-            });
+                None => None,
+            }
+        } else {
+            None
+        };
+        // Sole-channel rule: a frame-only observe that failed errs —
+        // nothing else to return (spec AC3).
+        if hint.frame && !hint.ax && frame.is_none() && !warnings.is_empty() {
+            return Err(oxdive_core::Error::Substrate(warnings[0].clone()));
         }
+        let frame = match frame {
+            Some(f) => Some(self.diff_frame(f).await.0),
+            None => None,
+        };
         Ok(Observation {
-            frame: None,
-            ax: if hint.ax {
-                match &self.ax {
-                    Some(a) => a.tree().await.ok(),
-                    None => None,
-                }
-            } else {
-                None
-            },
+            frame,
+            ax,
             displays,
+            warnings,
         })
     }
 
@@ -284,5 +296,141 @@ mod display_tests {
         if let Some(t) = obs.ax {
             assert!(!t.root.role.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod degrade_tests {
+    //! WI-0018 AC1–AC3 — failed channels degrade to `warnings`
+    //! instead of erroring; Err only when every requested channel
+    //! failed.
+    use super::*;
+    use detect::Compositor;
+    use oxdive_core::computer::{AxNode, AxTree, DisplayInfo};
+
+    struct FailCapture;
+    #[async_trait]
+    impl Capture for FailCapture {
+        fn displays(&self) -> Result<Vec<DisplayInfo>> {
+            Ok(vec![DisplayInfo {
+                id: 0,
+                bounds: oxdive_core::action::Rect {
+                    x: 0,
+                    y: 0,
+                    w: 1920,
+                    h: 1080,
+                },
+                scale: 1.0,
+                primary: true,
+            }])
+        }
+        async fn frame(&self, _: u32) -> Result<Option<Frame>> {
+            Err(Error::Substrate("xcb protocol error".into()))
+        }
+    }
+
+    struct FailAx;
+    #[async_trait]
+    impl Ax for FailAx {
+        async fn resolve(
+            &self,
+            _: &oxdive_core::action::AxSelector,
+        ) -> Result<oxdive_core::action::Rect> {
+            Err(Error::Substrate("ax resolve".into()))
+        }
+        async fn tree(&self) -> Result<AxTree> {
+            Err(Error::Substrate("dbus timeout".into()))
+        }
+    }
+
+    struct OkAx;
+    #[async_trait]
+    impl Ax for OkAx {
+        async fn resolve(
+            &self,
+            _: &oxdive_core::action::AxSelector,
+        ) -> Result<oxdive_core::action::Rect> {
+            Err(Error::Substrate("unneeded".into()))
+        }
+        async fn tree(&self) -> Result<AxTree> {
+            Ok(AxTree {
+                root: AxNode {
+                    role: "desktop".into(),
+                    name: None,
+                    bounds: None,
+                    value: None,
+                    children: vec![],
+                },
+                focus_path: None,
+            })
+        }
+    }
+
+    fn computer(capture: Option<Box<dyn Capture>>, ax: Option<Box<dyn Ax>>) -> LinuxComputer {
+        LinuxComputer {
+            capture,
+            input: None,
+            events: None,
+            ax,
+            last_frames: Mutex::new(Vec::new()),
+            probe: SessionProbe {
+                kind: SessionKind::X11,
+                compositor: Compositor::NotWayland,
+                has_session_bus: false,
+            },
+        }
+    }
+
+    /// AC1 — frame Err degrades: ax still returns, warning carries text.
+    #[tokio::test]
+    async fn frame_err_degrades_to_warning() {
+        let c = computer(Some(Box::new(FailCapture)), Some(Box::new(OkAx)));
+        let obs = c
+            .observe(ObserveHint {
+                frame: true,
+                ax: true,
+            })
+            .await
+            .expect("ax survives capture failure");
+        assert!(obs.frame.is_none());
+        assert!(obs.ax.is_some());
+        assert!(
+            obs.warnings.iter().any(|w| w.contains("capture failed")),
+            "warnings: {:?}",
+            obs.warnings
+        );
+    }
+
+    /// AC2 — ax Err degrades: warning carries "ax tree failed".
+    #[tokio::test]
+    async fn ax_err_degrades_to_warning() {
+        let c = computer(None, Some(Box::new(FailAx)));
+        let obs = c
+            .observe(ObserveHint {
+                frame: false,
+                ax: true,
+            })
+            .await
+            .unwrap();
+        assert!(obs.ax.is_none());
+        assert!(
+            obs.warnings.iter().any(|w| w.contains("ax tree failed")),
+            "warnings: {:?}",
+            obs.warnings
+        );
+    }
+
+    /// AC3 — sole-channel rule: frame-only observe with frame Err → Err.
+    #[tokio::test]
+    async fn sole_channel_failure_errors() {
+        let c = computer(Some(Box::new(FailCapture)), Some(Box::new(OkAx)));
+        let err = c
+            .observe(ObserveHint {
+                frame: true,
+                ax: false,
+            })
+            .await
+            .expect_err("sole requested channel failed");
+        assert!(err.to_string().contains("capture failed"), "{err}");
     }
 }

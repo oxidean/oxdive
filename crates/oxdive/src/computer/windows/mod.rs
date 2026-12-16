@@ -133,40 +133,52 @@ impl Computer for WindowsComputer {
             Some(c) => c.displays().unwrap_or_default(),
             None => Vec::new(),
         };
+        // WI-0018: failed channels degrade to warnings — surviving
+        // channels still return. Err only when every requested
+        // channel failed.
+        let mut warnings = Vec::new();
         let frame = if hint.frame {
             match &self.capture {
-                Some(c) => c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await?,
+                Some(c) => match c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await {
+                    Ok(f) => f,
+                    Err(e) => {
+                        warnings.push(format!("capture failed: {e}"));
+                        None
+                    }
+                },
                 None => None,
             }
         } else {
             None
         };
-        if let Some(f) = frame {
-            let (frame, _diff) = self.diff_frame(f).await;
-            return Ok(Observation {
-                frame: Some(frame),
-                ax: if hint.ax {
-                    match &self.ax {
-                        Some(a) => a.tree().await.ok(),
-                        None => None,
+        let ax = if hint.ax {
+            match &self.ax {
+                Some(a) => match a.tree().await {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        warnings.push(format!("ax tree failed: {e}"));
+                        None
                     }
-                } else {
-                    None
                 },
-                displays,
-            });
+                None => None,
+            }
+        } else {
+            None
+        };
+        // Sole-channel rule: a frame-only observe that failed errs —
+        // nothing else to return.
+        if hint.frame && !hint.ax && frame.is_none() && !warnings.is_empty() {
+            return Err(oxdive_core::Error::Substrate(warnings[0].clone()));
         }
+        let frame = match frame {
+            Some(f) => Some(self.diff_frame(f).await.0),
+            None => None,
+        };
         Ok(Observation {
-            frame: None,
-            ax: if hint.ax {
-                match &self.ax {
-                    Some(a) => a.tree().await.ok(),
-                    None => None,
-                }
-            } else {
-                None
-            },
+            frame,
+            ax,
             displays,
+            warnings,
         })
     }
 

@@ -539,6 +539,7 @@ mod tests {
                 data: bytes::Bytes::from(vec![0u8; 100 * 100 * 4]),
             }),
             ax: None,
+            warnings: Vec::new(),
             displays: vec![DisplayInfo {
                 id: 0,
                 bounds: Rect {

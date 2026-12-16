@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use oxdive_core::action::{Action, ActionBatch, SCHEMA_VERSION, Target};
-use oxdive_core::computer::{Computer, ObserveHint};
+use oxdive_core::computer::{Computer, Observation, ObserveHint};
 use oxdive_core::executor::{ExecRecord, Executor};
 use oxdive_core::overlay::Overlay;
 use oxdive_core::provider::{Event, Prompt, Session, SessionStatus, TurnResult};
@@ -206,6 +206,9 @@ pub struct SessionLoop<C: Computer, O: Overlay, U: UiSink> {
     paused: bool,
     /// Batches/asks held while the user is driving.
     held: VecDeque<HeldItem>,
+    /// Last observe() warning set — dedupes dead-leg repeats; only
+    /// set-changes surface (WI-0018).
+    last_warnings: Vec<String>,
 }
 
 impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
@@ -244,7 +247,44 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             last_activity: None,
             paused: false,
             held: VecDeque::new(),
+            last_warnings: Vec::new(),
         })
+    }
+
+    /// observe() with degrade surfacing (WI-0018): per-channel warnings
+    /// ride the Observation — warn on set-change only (dead legs warn
+    /// once, recovery signals). A hard Err warns instead of going
+    /// silent (replaces bare .ok()).
+    async fn observe(&mut self) -> Option<Observation> {
+        let caps = self.executor.computer().capabilities();
+        match self
+            .executor
+            .computer()
+            .observe(ObserveHint {
+                frame: self.vision && caps.capture,
+                ax: caps.ax,
+            })
+            .await
+        {
+            Ok(obs) => {
+                for w in &obs.warnings {
+                    if !self.last_warnings.contains(w) {
+                        self.ui.warn(w);
+                    }
+                }
+                for old in &self.last_warnings {
+                    if !obs.warnings.contains(old) {
+                        self.ui.chunk(&format!("{old} — recovered"));
+                    }
+                }
+                self.last_warnings = obs.warnings.clone();
+                Some(obs)
+            }
+            Err(e) => {
+                self.ui.warn(&format!("observe failed: {e}"));
+                None
+            }
+        }
     }
 
     /// Run the task to completion. Returns the terminal status.
@@ -259,15 +299,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             self.ui
                 .chunk("guide mode — describing only (actuation disabled)");
         }
-        let obs = self
-            .executor
-            .computer()
-            .observe(ObserveHint {
-                frame: self.vision && caps.capture,
-                ax: caps.ax,
-            })
-            .await
-            .ok();
+        let obs = self.observe().await;
         if let Err(e) = self
             .session
             .prompt(Prompt {
@@ -522,15 +554,7 @@ impl<C: Computer, O: Overlay, U: UiSink> SessionLoop<C, O, U> {
             }
             if !self.pending_results.is_empty() {
                 let results = std::mem::take(&mut self.pending_results);
-                let obs = self
-                    .executor
-                    .computer()
-                    .observe(ObserveHint {
-                        frame: self.vision && self.executor.computer().capabilities().capture,
-                        ax: self.executor.computer().capabilities().ax,
-                    })
-                    .await
-                    .ok();
+                let obs = self.observe().await;
                 if let Err(e) = self
                     .session
                     .prompt(Prompt {
@@ -1298,5 +1322,76 @@ mod tests {
             .expect("closed text channel must not wedge the loop")
             .unwrap();
         assert_eq!(status, SessionStatus::Done);
+    }
+}
+
+#[cfg(test)]
+mod degrade_tests {
+    //! WI-0018 AC4 — loop surfaces a new warning once, suppresses
+    //! repeats, and emits a recovery line when it clears.
+    use super::*;
+    use oxdive_core::computer::Observation;
+    use oxdive_core::fake::{FakeComputer, FakeOverlay};
+
+    fn loop_with(
+        obs: Vec<Observation>,
+    ) -> (
+        SessionLoop<FakeComputer, FakeOverlay, crate::testkit::ScriptedUi>,
+        std::sync::Arc<crate::testkit::UiJournal>,
+    ) {
+        let fake = FakeComputer::new();
+        for o in obs {
+            fake.push_observation(o);
+        }
+        let (sess, _sj) = crate::testkit::ScriptedSession::new(vec![]);
+        let (ui, j) = crate::testkit::ScriptedUi::approving();
+        let lo = SessionLoop::new(
+            fake,
+            FakeOverlay::new(),
+            Box::new(sess),
+            SessionInput::default(),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        (lo, j)
+    }
+
+    fn warn_obs() -> Observation {
+        Observation {
+            frame: None,
+            ax: None,
+            displays: Vec::new(),
+            warnings: vec!["capture failed: xcb protocol error".into()],
+        }
+    }
+
+    #[tokio::test]
+    async fn warning_warns_once_then_recovers() {
+        let (mut lo, j) = loop_with(vec![
+            warn_obs(),
+            warn_obs(),
+            Observation {
+                frame: None,
+                ax: None,
+                displays: Vec::new(),
+                warnings: Vec::new(),
+            },
+        ]);
+        lo.observe().await;
+        lo.observe().await;
+        lo.observe().await;
+        let warns = j.warns.lock().unwrap().clone();
+        assert_eq!(
+            warns,
+            vec!["capture failed: xcb protocol error".to_string()],
+            "one warn only — deduped: {warns:?}"
+        );
+        let chunks = j.chunks.lock().unwrap().clone();
+        assert!(
+            chunks.iter().any(|c| c.contains("recovered")),
+            "recovery chunk: {chunks:?}"
+        );
     }
 }

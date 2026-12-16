@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T13:12:41Z"
+generated_at: "2026-12-16T13:14:41Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -180,6 +180,10 @@ files:
     - path: context/decisions/mid-run-steering.md
       sha256: 8da01dcd9219b0e335e1fcd627a0f8e765ddb6b6548bea31af7100c92b2d83da
       bytes: 2092
+      kind: decision
+    - path: context/decisions/observation-warnings.md
+      sha256: 0205ecab4601003e9359831fd4992de157ab3d9d0af99a1b80a3a601dd0bc76b
+      bytes: 1215
       kind: decision
     - path: context/decisions/onboarding-scope.md
       sha256: f611171a7a969f63af4e34eccf46104d9560aeab517c7bd9b8951ff999358e8e

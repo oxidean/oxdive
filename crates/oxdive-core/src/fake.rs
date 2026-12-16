@@ -108,6 +108,7 @@ impl Computer for FakeComputer {
                     frame: None,
                     ax: None,
                     displays: Vec::new(),
+                    warnings: Vec::new(),
                 })
             })
     }

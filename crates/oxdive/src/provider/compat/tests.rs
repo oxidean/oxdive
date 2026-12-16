@@ -1002,3 +1002,26 @@ async fn bogus_tool_mode_falls_back_to_auto() {
         "bogus tool_mode skipped the probe — {first}"
     );
 }
+
+/// AC5 — a warning-bearing Observation produces a `[warnings]` text
+/// part in the user message (both modes ride `user_message`).
+#[test]
+fn user_message_carries_warnings_part() {
+    let obs = oxdive_core::computer::Observation {
+        frame: None,
+        ax: None,
+        displays: Vec::new(),
+        warnings: vec!["capture failed: xcb protocol error".into()],
+    };
+    let msg = super::user_message("next", Some(&obs), false);
+    let Some(super::wire::Content::Parts(parts)) = msg.content else {
+        panic!("user message must be parts-array");
+    };
+    assert!(
+        parts.iter().any(|p| matches!(
+            p,
+            super::wire::Part::Text { text } if text.starts_with("[warnings]\ncapture failed")
+        )),
+        "missing [warnings] part: {parts:?}"
+    );
+}

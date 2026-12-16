@@ -98,7 +98,8 @@ test asserts the JSON-schema shape matches `oneOf` + required fields.
 }
 pub struct ObserveHint { pub frame: bool, pub ax: bool }
 pub struct Observation { pub frame: Option<Frame>, pub ax: Option<AxTree>,
-                         pub displays: Vec<DisplayInfo> }
+                         pub displays: Vec<DisplayInfo>,
+                         pub warnings: Vec<String> }
 pub struct Outcome { pub index: usize, pub ok: bool,
                      pub error: Option<String>, pub diff: Option<FrameDiff> }
 pub struct ComputerCaps { capture: bool, input_pointer: bool,

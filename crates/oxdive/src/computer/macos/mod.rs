@@ -166,12 +166,29 @@ impl Computer for MacComputer {
             Some(c) => c.displays().unwrap_or_default(),
             None => Vec::new(),
         };
+        // WI-0018: failed channels degrade to warnings — surviving
+        // channels still return. Err only when every requested
+        // channel failed.
+        let mut warnings = Vec::new();
         let frame = if hint.frame {
             match &self.capture {
-                Some(c) => c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await?,
-                // Spec contract 2: a frame request without the capture
-                // leg errors once with grant context — a silent empty
-                // Observation would hide the ungranted state.
+                Some(c) => match c.frame(displays.first().map(|d| d.id).unwrap_or(0)).await {
+                    Ok(f) => f,
+                    Err(e) => {
+                        warnings.push(format!("capture failed: {e}"));
+                        None
+                    }
+                },
+                // Spec contract 2 (WI-0014): the ungranted-capture grant
+                // context stays loud — as a warning when AX also
+                // survives, as Err when frame is the sole channel.
+                None if hint.ax => {
+                    warnings.push(
+                        "frame unavailable — Screen Recording permission not granted (System Settings → Privacy & Security → Screen Recording)"
+                            .into(),
+                    );
+                    None
+                }
                 None => {
                     return Err(oxdive_core::Error::Unsupported(
                         "frame unavailable — Screen Recording permission not granted (System Settings → Privacy & Security → Screen Recording)"
@@ -182,21 +199,32 @@ impl Computer for MacComputer {
         } else {
             None
         };
+        let ax = if hint.ax {
+            match &self.ax {
+                Some(a) => match a.tree().await {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        warnings.push(format!("ax tree failed: {e}"));
+                        None
+                    }
+                },
+                None => None,
+            }
+        } else {
+            None
+        };
+        if hint.frame && !hint.ax && frame.is_none() && !warnings.is_empty() {
+            return Err(oxdive_core::Error::Substrate(warnings[0].clone()));
+        }
         let frame = match frame {
             Some(f) => Some(self.diff_frame(f).await.0),
             None => None,
         };
         Ok(Observation {
             frame,
-            ax: if hint.ax {
-                match &self.ax {
-                    Some(a) => a.tree().await.ok(),
-                    None => None,
-                }
-            } else {
-                None
-            },
+            ax,
             displays,
+            warnings,
         })
     }
 

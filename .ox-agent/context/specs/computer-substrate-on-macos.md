@@ -22,7 +22,7 @@ covers:
    `GrantStatus { screen_recording, accessibility, input_monitoring }` for UI/WI-15.
 2. `MacCapture` — `xcap` `Monitor::all()`/`capture_image()` gated by
    `core_graphics::access::ScreenCaptureAccess::preflight()` at construction;
-   ungranted → `caps.capture=false`, `observe()` errors once with grant context.
+   ungranted → `caps.capture=false`, `observe()` surfaces grant context via `warnings` (WI-0018) when AX survives; `Err` only when frame is the sole requested channel.
 3. `MacAx` — unified `xa11y` `Provider` inside the `Ax` trait (`apps`, `tree`, `find`,
    `bounds`); `Provider::new()` error = AX untrusted → `caps.ax=false`.
    `xa11y::find_elements` backs selector resolution where it maps; element ops route

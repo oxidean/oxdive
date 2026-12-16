@@ -589,6 +589,11 @@ fn user_message(text: &str, obs: Option<&Observation>, vision: bool) -> ChatMess
         if vision && let Some(f) = &o.frame {
             parts.push(Part::image(frame_data_url(f)));
         }
+        // WI-0018: degrade notes reach the model — a blind model
+        // should know it's blind and fall back to AX.
+        if !o.warnings.is_empty() {
+            parts.push(Part::text(format!("[warnings]\n{}", o.warnings.join("\n"))));
+        }
     }
     ChatMessage::user_parts(parts)
 }

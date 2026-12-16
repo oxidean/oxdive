@@ -152,6 +152,8 @@ pub struct UiJournal {
     pub statuses: Mutex<Vec<SessionStatus>>,
     /// `warn()` lines.
     pub warns: Mutex<Vec<String>>,
+    /// `chunk()` text lines.
+    pub chunks: Mutex<Vec<String>>,
 }
 
 /// `UiSink` whose `review` pops scripted decisions and journals every
@@ -201,7 +203,9 @@ impl UiSink for ScriptedUi {
         self.journal.asks.lock().unwrap().push(question.to_string());
         "the answer".into()
     }
-    fn chunk(&mut self, _text: &str) {}
+    fn chunk(&mut self, text: &str) {
+        self.journal.chunks.lock().unwrap().push(text.to_string());
+    }
     fn status(&mut self, status: SessionStatus) {
         self.journal.statuses.lock().unwrap().push(status);
     }

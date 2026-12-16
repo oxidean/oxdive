@@ -94,6 +94,9 @@ pub struct DisplayInfo {
 
 /// The result of observing the desktop. Optional channels reflect
 /// capability — a Wayland backend may return `ax: None`.
+/// `warnings` carries per-channel degrade text (WI-0018): a failed
+/// channel reports here instead of erroring, so the surviving
+/// channels still return and the user/model learn what's missing.
 #[derive(Debug)]
 pub struct Observation {
     /// Screenshot, when requested and supported.
@@ -102,6 +105,9 @@ pub struct Observation {
     pub ax: Option<AxTree>,
     /// All connected displays.
     pub displays: Vec<DisplayInfo>,
+    /// Per-channel degrade notes — "capture failed: …", "ax tree
+    /// failed: …". Empty means every requested channel succeeded.
+    pub warnings: Vec<String>,
 }
 
 /// Per-action result of an [`Computer::act`] batch call.
