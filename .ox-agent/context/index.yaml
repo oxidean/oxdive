@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:31:02Z"
+generated_at: "2026-12-16T15:34:15Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
