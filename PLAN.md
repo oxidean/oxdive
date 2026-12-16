@@ -132,7 +132,7 @@ Surfaced by the 2026-12-16 live smoke against `ninfer-serve` (qwen3.8-27b, OpenA
 | WI-0027 | packaging: source-build `oxdive` PKGBUILD | Only `oxdive-bin` (binary) PKGBUILD ships — add a `cargo build` source variant |
 | WI-0028 | macOS granted-runtime validation | CI verifies compile/lint/unit with TCC-degrade asserts; nobody has run the bar on a real Mac with grants — needs hardware/service runner |
 | WI-0029 | session: result visibility before terminal `done` | A `done` in the same batch as a failing action hides the failure — the model declared success on a bounds-rejected move. Consider a post-actuation verify affordance |
-| WI-0030 | CI e2e suite — scripted session + live-model leg | WSLg blindness is environmental (XWayland has no framebuffer); CI already proves capture works under Xvfb. Add: (a) scripted-provider session e2e driving the real `SessionLoop`+substrate under xvfb asserting real frame bytes + pointer delta, (b) wiremock contract e2e, (c) non-blocking Ollama live-model leg |
+| WI-0030 | CI e2e suite — scripted session + live-model leg (shipped) | WSLg blindness is environmental (XWayland has no framebuffer); CI already proves capture works under Xvfb. Add: (a) scripted-provider session e2e driving the real `SessionLoop`+substrate under xvfb asserting real frame bytes + pointer delta, (b) wiremock contract e2e, (c) non-blocking Ollama live-model leg |
 
 ## 6. Risks / honest limits
 
