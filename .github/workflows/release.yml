@@ -201,12 +201,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # Explicit globs — incoming/ contains the staged/ dir which gh
-          # would reject (and which must not ship anyway).
+          # would reject (and which must not ship anyway). nullglob drops
+          # absent optionals: .dmg only exists on the signed macOS leg.
+          shopt -s nullglob
+          assets=(
+            dist/incoming/*.tar.gz dist/incoming/*.zip dist/incoming/*.dmg
+            dist/pkg/* dist/install.* dist/checksums.txt*
+            dist/aur/PKGBUILD dist/aur-src/oxkite-PKGBUILD
+          )
           gh release create "v${VERSION}" \
             --title "oxkite v${VERSION}" \
             --generate-notes \
-            dist/incoming/*.tar.gz dist/incoming/*.zip dist/incoming/*.dmg \
-            dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD dist/aur-src/oxkite-PKGBUILD
+            "${assets[@]}"
       - name: dry-run summary
         if: inputs.dry_run == true || github.ref_type != 'tag'
         run: find dist -type f | sort
