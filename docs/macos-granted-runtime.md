@@ -8,7 +8,7 @@ three permissions actually exist — a dev Mac or a self-hosted runner.
 
 ## The three TCC panes
 
-oXdive needs all of:
+Oxkite needs all of:
 
 - **Screen Recording** — SCK frame capture (`MacCapture` leg)
 - **Accessibility** — AX tree / resolve (`xa11y` leg)
