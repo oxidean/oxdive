@@ -3,16 +3,16 @@
 scope: third-OS `Computer` impl behind cfg(macos) — capture/input/AX/events legs, overlay +
 bar un-gating, permission probing, CI verification leg. Floor macOS 14.
 covers:
-  - crates/oxdive/src/computer/macos/**
-  - crates/oxdive/src/computer/mod.rs
-  - crates/oxdive/src/computer/enigo_input.rs
-  - crates/oxdive/src/computer/rdev_events.rs
-  - crates/oxdive/src/ui/overlay/**
-  - crates/oxdive/src/ui/bar/**
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/src/mcp/mod.rs
+  - crates/oxkite/src/computer/macos/**
+  - crates/oxkite/src/computer/mod.rs
+  - crates/oxkite/src/computer/enigo_input.rs
+  - crates/oxkite/src/computer/rdev_events.rs
+  - crates/oxkite/src/ui/overlay/**
+  - crates/oxkite/src/ui/bar/**
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/src/mcp/mod.rs
   - .github/workflows/ci.yml
-  - crates/oxdive/Cargo.toml
+  - crates/oxkite/Cargo.toml
   - .ox-agent/context/standards/tech-stack.md
 
 ## Contracts
@@ -62,4 +62,4 @@ input regions; iOS.
 - [ ] `check-macos-native` CI leg added (check+clippy+test on macos-latest)
 - [ ] TCC-aware gate: display tests assert degrade on ungranted host, skip live asserts
 - [ ] fmt + clippy clean on macOS target (CI-verified); Linux/Windows gates still green
-- [ ] `OXDIVE_PROBE` probe binary covers macOS legs (compile-verified on CI; run deferred)
+- [ ] `OXKITE_PROBE` probe binary covers macOS legs (compile-verified on CI; run deferred)

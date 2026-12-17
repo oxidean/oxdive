@@ -1,12 +1,12 @@
 # WI-0007 spec — Guide mode (annotate-only, no actuation)
 
 covers:
-  - crates/oxdive-core/src/session_mode.rs
-  - crates/oxdive-core/src/lib.rs
-  - crates/oxdive/src/session.rs
-  - crates/oxdive/src/provider/compat/history.rs
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/src/ui/bar/shell.rs
+  - crates/oxkite-core/src/session_mode.rs
+  - crates/oxkite-core/src/lib.rs
+  - crates/oxkite/src/session.rs
+  - crates/oxkite/src/provider/compat/history.rs
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/src/ui/bar/shell.rs
 
 ## Intent
 
@@ -17,10 +17,10 @@ session property selected at launch.
 
 ## Contracts
 
-1. **`SessionMode`** (`oxdive-core::session_mode`): `#[derive(Clone, Copy,
+1. **`SessionMode`** (`oxkite-core::session_mode`): `#[derive(Clone, Copy,
    PartialEq, Eq, Debug, Default)] pub enum SessionMode { #[default] Do,
    Guide }`. Serde-serializable (`snake_case`) for future config/event use.
-2. **Actuation classifier** (`oxdive-core`): `Action::is_actuation() ->
+2. **Actuation classifier** (`oxkite-core`): `Action::is_actuation() ->
    bool` — `true` for `LeftClick|RightClick|DoubleClick|MiddleClick|Move|
    Drag|Scroll|Type|Key`; `false` for `Annotate|ClearAnnotations|
    PointerEmphasis|AskUser|RequestPermission|Done|Unknown`. `PointerEmphasis`
@@ -44,7 +44,7 @@ session property selected at launch.
    anchors pass to the overlay as-is (it resolves via `bounds_hint` — the
    same treatment `PointerEmphasis` gets in Do mode); Ax-targeted rows
    report "pointed at target when resolvable" rather than claiming shown.
-   `Action::target()` helper (`Option<&Target>`) added to `oxdive-core`
+   `Action::target()` helper (`Option<&Target>`) added to `oxkite-core`
    covering the pointer-target variants; `Type`/`Key` return `None`.
    `Drag` anchors its emphasis at `from` (the drag origin).
 5. **Outcome honesty**: every model-emitted actuation action produces
@@ -60,7 +60,7 @@ session property selected at launch.
 7. **Capability check**: `caps.input == false` is permitted when
    `mode == Guide` (mode evaluated before the input-leg requirement).
    `caps.capture`/`caps.ax` requirements are unchanged.
-8. **CLI**: `oxdive run --guide` sets `RunCfg.mode = Guide`. Help/usage
+8. **CLI**: `oxkite run --guide` sets `RunCfg.mode = Guide`. Help/usage
    strings mention both modes.
 9. **Status surface**: `SessionStatus`/`UiSink` shows "Guide — describing
    only" (or mode tag) so the user always knows actuation is disabled.
@@ -74,7 +74,7 @@ session property selected at launch.
 
 ## Acceptance criteria
 
-- [x] `SessionMode` enum exists in `oxdive-core`, serde-tagged, `Do` default.
+- [x] `SessionMode` enum exists in `oxkite-core`, serde-tagged, `Do` default.
 - [x] `Action::is_actuation()` + `Action::target()` exist and are unit-tested
       for every variant incl. `PointerEmphasis == false`.
 - [x] Guide `on_batch`: `FakeComputer` receives **zero** `act` calls across
@@ -86,7 +86,7 @@ session property selected at launch.
 - [x] Do mode behavior is byte-for-byte unchanged (existing tests green).
 - [x] Provider request in Guide contains the guide preamble (compat unit
       test on history construction).
-- [x] `oxdive run --guide` parses; `--help` documents it.
+- [x] `oxkite run --guide` parses; `--help` documents it.
 - [x] `caps.input == false` + `--guide` launches; same caps + Do refuses
       (existing refusal path unchanged).
 - [x] Status line surfaces the active mode.

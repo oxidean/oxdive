@@ -6,7 +6,7 @@ to WI-0011/14 substrate WIs too).
 ## Decision
 
 `cargo test` stays hermetic — every test needing a real display/session
-is `#[ignore]`-gated behind `OXDIVE_TEST_DISPLAY=1`. CI proves them in a
+is `#[ignore]`-gated behind `OXKITE_TEST_DISPLAY=1`. CI proves them in a
 dedicated step under `dbus-run-session xvfb-run` (plus
 `at-spi-bus-launcher` for the AX leg). Bare-metal compositor validation
 (GNOME/KDE/Sway) is a release gate, not a per-commit gate — matches

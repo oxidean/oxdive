@@ -33,7 +33,7 @@ Credentials/org live in `SessionCfg.extra`:
 - `extra["api_key_env"]` — env var name, default `DEVIN_CLOUD_API_KEY`;
   the token itself never enters `SessionCfg`.
 - `extra["org"]` — required; CLI `--org`, env fallback
-  `OXDIVE_DEVIN_ORG` (mirrors `--provider`/`OXDIVE_PROVIDER`).
+  `OXKITE_DEVIN_ORG` (mirrors `--provider`/`OXKITE_PROVIDER`).
 - `extra["repos"]`, `extra["max_acu_limit"]` — optional, forwarded into
   the create body.
 
@@ -52,7 +52,7 @@ Credentials/org live in `SessionCfg.extra`:
 - **`DelegatedProvider` parallel trait** — fragments the SPI for zero
   benefit; the bar cannot distinguish delegated vs local anyway.
 - **Local-only cancel** — violates the Esc×2-means-stop contract.
-- **Config file for org/creds** — premature; `~/.config/oxdive/` is
+- **Config file for org/creds** — premature; `~/.config/oxkite/` is
   WI-10's seam.
 
 ## Risks

@@ -24,4 +24,4 @@ Call sites: `Event::Done` arm (:367, acc=default) and the in-batch
    deny — all clean.
 
 ## Files
-`crates/oxdive/src/session.rs` only.
+`crates/oxkite/src/session.rs` only.

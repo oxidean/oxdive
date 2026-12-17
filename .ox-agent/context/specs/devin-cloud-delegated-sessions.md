@@ -1,9 +1,9 @@
 ---
 covers:
-  - crates/oxdive/src/provider/devin_cloud.rs
-  - crates/oxdive/src/provider/mod.rs
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/src/provider/devin_cloud.rs (impl + inline wiremock tests)
+  - crates/oxkite/src/provider/devin_cloud.rs
+  - crates/oxkite/src/provider/mod.rs
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/src/provider/devin_cloud.rs (impl + inline wiremock tests)
 ---
 
 # Spec — WI-0009: Devin Cloud delegated sessions
@@ -76,18 +76,18 @@ poll_task: AbortHandle-ish, create_fut latch}`.
 
 - `provider/mod.rs` — `pub mod devin_cloud;`.
 - `main.rs` provider dispatch — `"devin-cloud"` arm.
-- CLI: `oxdive run --provider devin-cloud --org ORG [--repo R…] <task>`
+- CLI: `oxkite run --provider devin-cloud --org ORG [--repo R…] <task>`
   (`--org` → `extra["org"]`, repeatable `--repo` → `extra["repos"]`).
 - Bar path — needs **zero code**: `DevinCloudCfg::resolve` falls back
   to the official `DEVIN_ORG_ID` env var, so
-  `OXDIVE_PROVIDER=devin-cloud DEVIN_ORG_ID=… oxdive` works as-is.
-  (Amended: originally proposed an invented `OXDIVE_DEVIN_ORG` shell
+  `OXKITE_PROVIDER=devin-cloud DEVIN_ORG_ID=… oxkite` works as-is.
+  (Amended: originally proposed an invented `OXKITE_DEVIN_ORG` shell
   fallback — official env name is strictly better.)
 - Jitter: ±25% uniform on the configured interval.
 
 ## Acceptance criteria — all verified 2026-12-15 (gates green; wiremock coverage per AC8; AC10 env-gated live test present)
 
-1. `oxdive run --provider devin-cloud --org O <task>` with
+1. `oxkite run --provider devin-cloud --org O <task>` with
    `DEVIN_API_KEY` set creates a session and streams synthesized
    events to the console sink (verified via wiremock).
 2. `steer` posts to the messages endpoint; pre-create steer errors.
@@ -99,16 +99,16 @@ poll_task: AbortHandle-ish, create_fut latch}`.
 5. Terminal statuses emit `Done`/`Error` exactly once and stop polling.
 6. Missing org or missing api-key → `Event::Error`, no panic, no request
    fired without auth header.
-7. `OXDIVE_PROVIDER=devin-cloud DEVIN_ORG_ID=org-x` makes bar-launched
+7. `OXKITE_PROVIDER=devin-cloud DEVIN_ORG_ID=org-x` makes bar-launched
    sessions use the adapter (shell_cfg path — unit-tested).
 8. Hermetic tests cover create/steer/cancel/poll-diff/status-map/error
    paths via `wiremock` (WI-0006 harness pattern).
 9. Full gate sweep green: `cargo test --workspace`, `clippy
    --all-targets -D warnings`, `cargo fmt --check`, `cargo deny check`,
    `cargo doc --no-deps`, `cargo check --target x86_64-pc-windows-msvc
-   -p oxdive-core` (unchanged core) + bin linux check.
+   -p oxkite-core` (unchanged core) + bin linux check.
 10. Env-gated live test `#[ignore]` hits the real API only when
-    `OXDIVE_TEST_DEVIN_CLOUD=1` + `DEVIN_API_KEY` + `DEVIN_ORG_ID`
+    `OXKITE_TEST_DEVIN_CLOUD=1` + `DEVIN_API_KEY` + `DEVIN_ORG_ID`
     are set (skipped by default).
 
 ## Non-goals

@@ -1,14 +1,14 @@
 # WI-0018 spec — observe() partial-failure degrade
 
 covers:
-- crates/oxdive-core/src/computer.rs
-- crates/oxdive-core/src/fake.rs
-- crates/oxdive/src/computer/linux/mod.rs
-- crates/oxdive/src/computer/windows/mod.rs
-- crates/oxdive/src/computer/macos/mod.rs
-- crates/oxdive/src/session.rs
-- crates/oxdive/src/provider/compat/mod.rs
-- crates/oxdive/src/e2e.rs
+- crates/oxkite-core/src/computer.rs
+- crates/oxkite-core/src/fake.rs
+- crates/oxkite/src/computer/linux/mod.rs
+- crates/oxkite/src/computer/windows/mod.rs
+- crates/oxkite/src/computer/macos/mod.rs
+- crates/oxkite/src/session.rs
+- crates/oxkite/src/provider/compat/mod.rs
+- crates/oxkite/src/e2e.rs
 
 ## Intent
 
@@ -75,7 +75,7 @@ Observation; warnings flow through their existing obs paths.
 - AC5: compat — ScriptedSession's journaled Prompt shows
   `[warnings]` text part present in the user message (wiremock or
   unit-level on `user_message`).
-- AC6: WSLg live check — `oxdive run --vision` against Ninfer
+- AC6: WSLg live check — `oxkite run --vision` against Ninfer
   completes a session where the model acknowledges via chunk or
   acts on AX-only input (non-gated, human-observable).
 - AC7: macOS impl — ungranted-capture + `hint.ax` → warning not Err;

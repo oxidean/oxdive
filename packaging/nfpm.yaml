@@ -1,8 +1,8 @@
-# nfpm config — deb/rpm/archlinux packages for the oxdive binary.
+# nfpm config — deb/rpm/archlinux packages for the oxkite binary.
 # Rendered at release time: VERSION and RELEASE_ARCH are env-substituted
 # (nfpm expands ${VAR} in fields). The binary is staged at
-# dist/staged/oxdive by the assemble job.
-name: oxdive
+# dist/staged/oxkite by the assemble job.
+name: oxkite
 arch: ${RELEASE_ARCH}
 platform: linux
 version: ${VERSION}
@@ -14,19 +14,19 @@ description: |
   Cross-platform computer-use agent — a hotkey-summoned floating bar that
   drives AI providers (OpenAI-compatible, ACP, GUI models, Devin Cloud) over
   your real screen with safety-gated actuation and overlay annotations.
-homepage: https://github.com/oxidean/oxdive
+homepage: https://github.com/oxidean/oxkite
 license: Apache-2.0
 contents:
-  - src: dist/staged/oxdive
-    dst: /usr/bin/oxdive
+  - src: dist/staged/oxkite
+    dst: /usr/bin/oxkite
     file_info:
       mode: 0755
-  - src: packaging/oxdive.desktop
-    dst: /usr/share/applications/oxdive.desktop
+  - src: packaging/oxkite.desktop
+    dst: /usr/share/applications/oxkite.desktop
   - src: packaging/icon.png
-    dst: /usr/share/icons/hicolor/256x256/apps/oxdive.png
+    dst: /usr/share/icons/hicolor/256x256/apps/oxkite.png
   - src: LICENSE
-    dst: /usr/share/licenses/oxdive/LICENSE
+    dst: /usr/share/licenses/oxkite/LICENSE
 # Per-format metadata lives in the format sections; depends can't go there —
 # nfpm routes per-format dependency lists through overrides: instead (package
 # names differ per distro family).

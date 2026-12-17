@@ -1,38 +1,38 @@
 # Source-build template — rendered to PKGBUILD + .SRCINFO by
-# gen-pkgbuild-src.sh. oxdive: compiles from the GitHub tag tarball
-# (per Arch source-package convention; sibling of oxdive-bin).
-pkgname=oxdive
+# gen-pkgbuild-src.sh. oxkite: compiles from the GitHub tag tarball
+# (per Arch source-package convention; sibling of oxkite-bin).
+pkgname=oxkite
 pkgver=${VERSION}
 pkgrel=1
 pkgdesc="Cross-platform computer-use agent — hotkey-summoned floating bar driving AI providers over your real screen"
 arch=('x86_64')
-url="https://github.com/oxidean/oxdive"
+url="https://github.com/oxidean/oxkite"
 license=('Apache-2.0')
 depends=('fontconfig' 'libxcb' 'libxkbcommon' 'wayland' 'dbus' 'at-spi2-core' 'alsa-lib' 'libglvnd')
 # The default dep tree pulls bindgen (clang/libclang) and pipewire-sys
 # (xcap's Wayland capture) — Arch ships headers in the base packages.
 makedepends=('cargo' 'clang' 'pkgconf' 'libpipewire')
-provides=('oxdive')
-conflicts=('oxdive-bin')
-source=("${pkgname}-${pkgver}.tar.gz::https://github.com/oxidean/oxdive/archive/refs/tags/v${pkgver}.tar.gz")
+provides=('oxkite')
+conflicts=('oxkite-bin')
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/oxidean/oxkite/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('${SHA256}')
 
 build() {
   cd "${pkgname}-${pkgver}"
-  cargo build --release --locked -p oxdive
+  cargo build --release --locked -p oxkite
 }
 
 check() {
   cd "${pkgname}-${pkgver}"
   # Hermetic suite only — display/a11y tests self-ignore without a
   # session (substrate-testing ADR).
-  cargo test --release --locked -p oxdive
+  cargo test --release --locked -p oxkite
 }
 
 package() {
   cd "${pkgname}-${pkgver}"
-  install -Dm755 "target/release/oxdive" "${pkgdir}/usr/bin/oxdive"
-  install -Dm644 "packaging/oxdive.desktop" "${pkgdir}/usr/share/applications/oxdive.desktop"
-  install -Dm644 "packaging/icon.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/oxdive.png"
-  install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/oxdive/LICENSE"
+  install -Dm755 "target/release/oxkite" "${pkgdir}/usr/bin/oxkite"
+  install -Dm644 "packaging/oxkite.desktop" "${pkgdir}/usr/share/applications/oxkite.desktop"
+  install -Dm644 "packaging/icon.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/oxkite.png"
+  install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/oxkite/LICENSE"
 }

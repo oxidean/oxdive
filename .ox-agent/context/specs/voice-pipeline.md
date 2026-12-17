@@ -10,7 +10,7 @@ Research: `context/research/skydive.md` (voice-first target surface).
 
 ## Contracts
 
-### Contract 1 — `voice/` module (in `crates/oxdive/src/voice/`)
+### Contract 1 — `voice/` module (in `crates/oxkite/src/voice/`)
 
 ```rust
 pub enum MicEvent { Begin, End }        // toggle produces Begin…End pairs
@@ -34,14 +34,14 @@ pub trait SttEngine: Send {
 - Voice config is env-driven (`build_voice` in `ui/bar/shell.rs`),
   matching the provider/env indirection convention — NOT SessionCfg
   extras:
-  - `OXDIVE_VOICE` — `1|true` opts in (default off).
-  - `OXDIVE_VOICE_ENGINE` — `openai` (default) | `whisper` →
+  - `OXKITE_VOICE` — `1|true` opts in (default off).
+  - `OXKITE_VOICE_ENGINE` — `openai` (default) | `whisper` →
     `Error::Unsupported("whisper engine not built")` at `build_voice`
     (trait seam exists, impl is follow-up; the error surfaces as a
     warn, voice stays off).
-  - `OXDIVE_VOICE_STT_MODEL` (default `whisper-1`),
-    `OXDIVE_VOICE_API_KEY_ENV` (default `OPENAI_API_KEY`),
-    `OXDIVE_BASE_URL` (default `http://localhost:11434/v1`).
+  - `OXKITE_VOICE_STT_MODEL` (default `whisper-1`),
+    `OXKITE_VOICE_API_KEY_ENV` (default `OPENAI_API_KEY`),
+    `OXKITE_BASE_URL` (default `http://localhost:11434/v1`).
 - The mic-toggle chord id is fixed `2` (no `ptt_chord` knob).
 
 ### Contract 2 — mic toggle routing (`ui/bar/shell.rs`)
@@ -83,7 +83,7 @@ pub trait SttEngine: Send {
        full — try_send + count.
 - [x] 7. Controller `stop()` joins the thread; bar exit doesn't leak it.
 - [x] 8. Full gate sweep: fmt, clippy `-D warnings`, workspace tests,
-       deny, doc, oxdive-core windows check.
+       deny, doc, oxkite-core windows check.
 
 ## Non-goals
 

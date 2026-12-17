@@ -14,7 +14,7 @@ Analysis: `work/active/WI-0001-*/artifacts/brainstorm-ci-lint.md`.
   `kunobi-ninja/kache-action@v1` for cache; sysdeps per tech-stack.md +
   `clang` (libspa-sys bindgen).
 - **Lint bar:** default rustfmt; clippy `-D warnings` (pedantic/nursery
-  NOT enabled pre-1.0); `#![warn(missing_docs)]` on `oxdive-core` only;
+  NOT enabled pre-1.0); `#![warn(missing_docs)]` on `oxkite-core` only;
   `cargo deny` bans copyleft + advisories, duplicate-version warnings
   allowed-warn initially (GPUI dupes).
 - **Toolchain:** `stable` only via rust-toolchain.toml (GPUI tracks it);

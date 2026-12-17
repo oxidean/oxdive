@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/oxdive", "crates/oxdive-core"]
+members = ["crates/oxkite", "crates/oxkite-core"]
 
 [workspace.package]
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/oxidean/oxdive"
+repository = "https://github.com/oxidean/oxkite"

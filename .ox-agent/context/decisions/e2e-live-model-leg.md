@@ -6,7 +6,7 @@ Status: accepted 2026-12-16 (WI-0030 brainstorming).
 
 A dedicated `e2e-live` job in `ci.yml` runs `ollama/ollama` as a GHA
 service, pulls `qwen3:4b` (smallest tool-calling qwen3; same family as
-the smoke), and drives the shipped `oxdive run` under xvfb. The job is
+the smoke), and drives the shipped `oxkite run` under xvfb. The job is
 `continue-on-error: true` — LLM nondeterminism reports as an
 annotation, never a PR block.
 

@@ -5,11 +5,11 @@ Analysis: `work/active/WI-0007-*/artifacts/brainstorm-mode-surface.md`.
 
 ## Decision
 
-`SessionMode { Do, Guide }` lives in `oxdive-core` as a `Copy` enum
+`SessionMode { Do, Guide }` lives in `oxkite-core` as a `Copy` enum
 (default `Do`). `RunCfg` gains `mode: SessionMode`; `SessionLoop::new`
 takes it and holds it as an immutable field for the session's lifetime.
 
-Selection surface in WI-7 is **launch-time only**: `oxdive run --guide`
+Selection surface in WI-7 is **launch-time only**: `oxkite run --guide`
 CLI flag. The bar prompt path may add a `?`-prefix or affordance only if
 it lands trivially; otherwise it is explicitly out of scope.
 

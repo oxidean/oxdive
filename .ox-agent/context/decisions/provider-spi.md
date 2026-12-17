@@ -5,7 +5,7 @@ Analysis: `work/active/WI-0001-*/artifacts/brainstorm-provider-spi.md`.
 
 ## Decision
 
-**Provider** is a session-oriented SPI in `oxdive-core`:
+**Provider** is a session-oriented SPI in `oxkite-core`:
 
 ```rust
 trait Provider {
@@ -42,7 +42,7 @@ trait Computer {
 - `capabilities()` reports capture/input/AX/overlay/hotkey support so
   sessions degrade honestly (Wayland's partial story demands it).
 
-**FakeComputer** ships in `oxdive-core` behind `test-support` feature:
+**FakeComputer** ships in `oxkite-core` behind `test-support` feature:
 scripted `Observation` queue + act journal + consequences knob — the test
 seam for executor, gate, and provider-loop tests; never in release builds.
 

@@ -1,10 +1,10 @@
 ---
 covers:
-  - crates/oxdive-core/src/provider.rs
-  - crates/oxdive/src/provider/**
-  - crates/oxdive/src/session.rs
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/Cargo.toml
+  - crates/oxkite-core/src/provider.rs
+  - crates/oxkite/src/provider/**
+  - crates/oxkite/src/session.rs
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/Cargo.toml
   - .ox-agent/context/research/providers.md
 ---
 # Spec — WI-0006: OpenAI-compatible provider + tool loop → first working agent
@@ -23,7 +23,7 @@ In:
    the `Provider`/`Session` SPI over `POST {base}/chat/completions`.
 3. **`session.rs` orchestrator** — `SessionLoop` driving
    Computer+Executor+GateRunner+Session+InputEvents end-to-end.
-4. **CLI wiring** — `oxdive run --provider openai-compat --model …
+4. **CLI wiring** — `oxkite run --provider openai-compat --model …
    [--base-url …] [--vision] "task"` path in `main.rs` (minimal: enough to
    drive a real session; full UX is WI-3/4).
 5. `providers.md` drift fix (Go SDK names → Rust).
@@ -138,7 +138,7 @@ Cycle: `observe(ObserveHint{ax:true, frame:vision|diff-needed})` →
 ## Acceptance criteria
 
 1. `cargo check`/`clippy -D warnings`/`fmt`/`deny`/`doc` green; windows
-   `oxdive-core` target check green (core stays portable — `TurnResult`
+   `oxkite-core` target check green (core stays portable — `TurnResult`
    is serde-only).
 2. `Prompt.results` compiles all existing call sites (additive Option).
 3. Adapter unit tests (wiremock): batched tool_call → `ActionBatch`;
@@ -152,8 +152,8 @@ Cycle: `observe(ObserveHint{ax:true, frame:vision|diff-needed})` →
    approve→execute→results-back→Done full cycle; Esc×2 → cancel+halt;
    takeover Activity → paused dispatch; denied gate → `dropped`
    surfaced, loop continues; `AskUser` → steer round-trip.
-6. `oxdive run …` happy-path compiles; smoke-tested against a wiremock
+6. `oxkite run …` happy-path compiles; smoke-tested against a wiremock
    fixture or live Ollama if reachable (document which in verify notes).
 7. `providers.md` Rust-accurate.
 8. All tests hermetic except an explicitly-ignored live test
-   (`#[ignore]` + env-gated, e.g. `OXDIVE_LIVE_OLLAMA=1`).
+   (`#[ignore]` + env-gated, e.g. `OXKITE_LIVE_OLLAMA=1`).

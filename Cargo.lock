@@ -4887,7 +4887,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "oxdive"
+name = "oxkite"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
@@ -4907,7 +4907,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "objc2-app-kit 0.3.2",
- "oxdive-core",
+ "oxkite-core",
  "portable-pty",
  "raw-window-handle",
  "rdev",
@@ -4932,7 +4932,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "oxdive-core"
+name = "oxkite-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",

@@ -13,7 +13,7 @@ GitHub Releases + AUR — while remaining dry-runnable on PRs.
 with a dry-run flag):
 
 1. **build-{linux,windows,macos}** — same system-dep installs as `ci.yml` legs,
-   `cargo build --release -p oxdive` (same profile; `--locked` against
+   `cargo build --release -p oxkite` (same profile; `--locked` against
    Cargo.lock). macOS job additionally bundles `.app`, signs, notarizes,
    packages `.dmg`. Windows job signs when creds exist. Each uploads named
    artifacts.
@@ -21,7 +21,7 @@ with a dry-run flag):
    tarballs (linux x86_64 + aarch64 if built); zip for windows; `.SRCINFO` +
    PKGBUILD; `checksums.txt` (+GPG sig iff key); static install.sh/ps1
    template-substituted; `gh release create` with generated notes.
-3. **publish-aur** — `ssh` push of PKGBUILD+.SRCINFO to `oxdive-bin` when
+3. **publish-aur** — `ssh` push of PKGBUILD+.SRCINFO to `oxkite-bin` when
    `AUR_KEY` present; else artifact-only.
 
 PR-triggered snapshot runs stop after assemble (no release, no AUR) so the whole

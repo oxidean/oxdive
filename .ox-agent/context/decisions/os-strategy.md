@@ -5,7 +5,7 @@ call — Linux first).
 
 ## Decision
 
-One `Computer` trait, three cfg-gated backends in `crates/oxdive/src/
+One `Computer` trait, three cfg-gated backends in `crates/oxkite/src/
 computer/`. Ship order: **Linux → Windows → macOS**.
 
 ### Linux (WI-0002) — first-class, two flavours

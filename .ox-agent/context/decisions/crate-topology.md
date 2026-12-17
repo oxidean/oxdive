@@ -1,4 +1,4 @@
-# Decision: two-crate workspace — `oxdive-core` lib + `oxdive` bin
+# Decision: two-crate workspace — `oxkite-core` lib + `oxkite` bin
 
 Status: accepted 2026-12-15 (WI-0001 brainstorming).
 Options analysis: `work/active/WI-0001-*/artifacts/brainstorm-crate-topology.md`.
@@ -7,12 +7,12 @@ Options analysis: `work/active/WI-0001-*/artifacts/brainstorm-crate-topology.md`
 
 The workspace has two members:
 
-- **`oxdive-core`** — the contract crate: canonical action schema
+- **`oxkite-core`** — the contract crate: canonical action schema
   (`Action`/`ActionBatch`), `Computer` and `Provider` traits, `Event`
   taxonomy, executor, safety-gate types, `FakeComputer` (behind a
   `test-support` feature). Deps stay minimal: serde, schemars, tokio,
   thiserror/anyhow — no OS-specific, no UI.
-- **`oxdive`** (bin) — the application: `computer/` substrate impls
+- **`oxkite`** (bin) — the application: `computer/` substrate impls
   (cfg-gated per OS), `provider/` adapters, `ui/` (GPUI), `mcp/` (rmcp
   server), `session.rs` orchestration, `main.rs`.
 

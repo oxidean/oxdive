@@ -2,7 +2,7 @@
 
 ## Intent
 
-Bare `oxdive` becomes the persistent shell: a slim always-available bar
+Bare `oxkite` becomes the persistent shell: a slim always-available bar
 summoned by `Chord(0)` (the existing hotkey leg), hosting a real prompt
 field; submitting a prompt spawns the SessionLoop on its tokio thread
 with a `BarUiSink` (transcript + status + review/ask in-window) and the
@@ -36,9 +36,9 @@ WI-0003 overlay surface. Stop halts via the same path as `Chord(1)`.
    Esc in the field hides. Window kind: normal `WindowOptions` with
    `focus:true` + centered — LayerShell is wrong (it'd overlap work and
    steal positioning semantics); topmost styling is compositor-managed.
-6. **CLI**: `oxdive` = shell; `oxdive run …` = one-shot (unchanged).
-   Shell session config: `OXDIVE_MODEL`, `OXDIVE_BASE_URL`,
-   `OXDIVE_PROVIDER`, `OXDIVE_VISION` env vars → `SessionCfg`.
+6. **CLI**: `oxkite` = shell; `oxkite run …` = one-shot (unchanged).
+   Shell session config: `OXKITE_MODEL`, `OXKITE_BASE_URL`,
+   `OXKITE_PROVIDER`, `OXKITE_VISION` env vars → `SessionCfg`.
 
 ## Contracts
 
@@ -59,7 +59,7 @@ WI-0003 overlay surface. Stop halts via the same path as `Chord(1)`.
    its own tokio runtime (same ownership as `run_with_display`).
    Overlay windows open on session start in the same `App`.
 5. **Headless degrade** — no display/backend → `run_bar_placeholder`
-   message unchanged? No: bare `oxdive` headless prints
+   message unchanged? No: bare `oxkite` headless prints
    "`bar:false` — no usable display" and exits non-zero (a persistent
    shell can't degrade to console — that's what `run` is for).
 

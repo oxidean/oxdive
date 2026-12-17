@@ -10,7 +10,7 @@ semantics).
 
 ## Contracts
 
-1. **`OutcomeData`** (oxdive-core, `computer.rs`):
+1. **`OutcomeData`** (oxkite-core, `computer.rs`):
 
 ```rust
 pub enum OutcomeData { Frame(Frame), Point { x: i32, y: i32 }, Text(String) }

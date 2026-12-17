@@ -10,13 +10,13 @@ recall and audit, not provider-history resume.
 
 - `MemorySink<U: UiSink>` tee-wraps the session's UI sink; every
   `chunk/status/warn/ask` line appends to
-  `~/.local/share/oxdive/sessions/<id>.jsonl` (dir 0700, files 0600 —
+  `~/.local/share/oxkite/sessions/<id>.jsonl` (dir 0700, files 0600 —
   transcripts can contain secrets).
 - Header line: `{id, task, provider_id, model, started_at}`; footer:
   `{ended_at, final_status}`.
 - Retention: newest 50 sessions kept; GC on write.
-- CLI: `oxdive sessions list` (20 recent: id, task, status, when) and
-  `oxdive sessions show <id>` (transcript dump).
+- CLI: `oxkite sessions list` (20 recent: id, task, status, when) and
+  `oxkite sessions show <id>` (transcript dump).
 - Wrap point: `run_session_parts` — provider-agnostic, sees the exact
   rendered stream (chunks, asks, warns, steers) with zero SessionLoop
   changes.

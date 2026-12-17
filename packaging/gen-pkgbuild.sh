@@ -12,11 +12,11 @@ sed -e "s/\${VERSION}/$VERSION/g" -e "s/\${SHA256}/$SHA256/g" \
   PKGBUILD.template > "$OUT/PKGBUILD"
 
 cat > "$OUT/.SRCINFO" <<EOF
-pkgbase = oxdive-bin
+pkgbase = oxkite-bin
 	pkgdesc = Cross-platform computer-use agent — hotkey-summoned floating bar driving AI providers over your real screen
 	pkgver = ${VERSION}
 	pkgrel = 1
-	url = https://github.com/oxidean/oxdive
+	url = https://github.com/oxidean/oxkite
 	arch = x86_64
 	license = Apache-2.0
 	depends = fontconfig
@@ -27,12 +27,12 @@ pkgbase = oxdive-bin
 	depends = at-spi2-core
 	depends = alsa-lib
 	depends = libglvnd
-	provides = oxdive
-	conflicts = oxdive
-	source = oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/oxidean/oxdive/releases/download/v${VERSION}/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz
+	provides = oxkite
+	conflicts = oxkite
+	source = oxkite-${VERSION}-x86_64-unknown-linux-gnu.tar.gz::https://github.com/oxidean/oxkite/releases/download/v${VERSION}/oxkite-${VERSION}-x86_64-unknown-linux-gnu.tar.gz
 	sha256sums = ${SHA256}
 
-pkgname = oxdive-bin
+pkgname = oxkite-bin
 EOF
 
 echo "rendered $OUT/PKGBUILD + $OUT/.SRCINFO (v${VERSION})"

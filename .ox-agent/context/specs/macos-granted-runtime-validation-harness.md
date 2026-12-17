@@ -2,11 +2,11 @@
 
 ## Contracts
 
-### 1. `crates/oxdive/src/main.rs` — cfg widen
+### 1. `crates/oxkite/src/main.rs` — cfg widen
 `mod e2e` gate widens from `all(test, any(linux, windows))` to
 `all(test, any(linux, windows, target_os = "macos"))`.
 
-### 2. `crates/oxdive/src/e2e.rs` — pointer_pos macOS arm
+### 2. `crates/oxkite/src/e2e.rs` — pointer_pos macOS arm
 New `#[cfg(target_os = "macos")] fn pointer_pos() -> (i32, i32)`:
 `CGEventSource::new(CGEventSourceStateID::CombinedSessionState)` →
 `CGEvent::new(src)` → `.location()` → cast f64→i32 (trunc).
@@ -16,10 +16,10 @@ Direct core-graphics call — independent of the enigo write path
 machines run the full suite.
 
 ### 3. `packaging/macos/granted-check.sh` — harness entry
-`bash packaging/macos/granted-check.sh [--bin <path-to-oxdive-or-app>]`
+`bash packaging/macos/granted-check.sh [--bin <path-to-oxkite-or-app>]`
 - Step 1 preflight: run `doctor` (from --bin, else `cargo run -q --
   doctor`); exit 1 with remediation print when critical grants missing.
-- Step 2 suite: `OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive e2e_
+- Step 2 suite: `OXKITE_TEST_DISPLAY=1 cargo test -p oxkite e2e_
   -- --ignored --test-threads 1` (serialized — one display).
 - Step 3 report: identity used (.app vs terminal), per-test results,
   final PASS/FAIL, exit code mirrors.

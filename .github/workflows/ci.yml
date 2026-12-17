@@ -42,17 +42,17 @@ jobs:
       # display + a11y bus under xvfb/dbus.
       - name: substrate display tests
         run: |
-          OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
+          OXKITE_TEST_DISPLAY=1 dbus-run-session -- \
             sh -c 'at-spi-bus-launcher --launch-immediately & sleep 2; \
-                   xvfb-run -a timeout 300 cargo test -p oxdive -- --ignored --skip e2e_; \
-                   xvfb-run -a timeout 300 cargo test -p oxdive e2e_ -- --ignored --test-threads 1'
+                   xvfb-run -a timeout 300 cargo test -p oxkite -- --ignored --skip e2e_; \
+                   xvfb-run -a timeout 300 cargo test -p oxkite e2e_ -- --ignored --test-threads 1'
       # WI-0030: session-loop e2e — serialized (one virtual display cannot
       # host parallel pointer tests). The unfiltered run must --skip e2e_
       # or it executes them with default parallelism and pointer asserts
       # race on the single display.
       - run: cargo deny check
       - run: cargo build --workspace
-      - run: cargo doc -p oxdive-core --no-deps
+      - run: cargo doc -p oxkite-core --no-deps
 
       # WI-0015 packaging smoke — real nfpm/PKGBUILD/shellcheck on a dummy
       # payload, so every PR verifies the packaging surface without a
@@ -63,17 +63,17 @@ jobs:
             | sudo tar -xz -C /usr/local/bin nfpm
           sudo apt-get install -y --no-install-recommends shellcheck
           mkdir -p dist/staged /tmp/pkg-smoke
-          : > dist/staged/oxdive
+          : > dist/staged/oxkite
           for fmt in deb rpm archlinux; do
             VERSION=0.0.0 RELEASE_ARCH=amd64 \
-              nfpm pkg -f packaging/nfpm.yaml -p $fmt -t "/tmp/pkg-smoke/oxdive.$fmt"
+              nfpm pkg -f packaging/nfpm.yaml -p $fmt -t "/tmp/pkg-smoke/oxkite.$fmt"
           done
           bash packaging/gen-pkgbuild.sh 0.0.0 deadbeef /tmp/pkg-smoke
           grep -q 'pkgver=0.0.0' /tmp/pkg-smoke/PKGBUILD
           # WI-0027 — source-build package renders too.
           bash packaging/gen-pkgbuild-src.sh 0.0.0 deadbeef /tmp/pkg-smoke-src
           grep -q 'pkgver=0.0.0' /tmp/pkg-smoke-src/PKGBUILD
-          grep -q 'pkgname=oxdive$' /tmp/pkg-smoke-src/PKGBUILD
+          grep -q 'pkgname=oxkite$' /tmp/pkg-smoke-src/PKGBUILD
           grep -q 'makedepends.*cargo' /tmp/pkg-smoke-src/PKGBUILD
           shellcheck -S error packaging/*.sh packaging/macos/*.sh
           echo "packaging smoke ok"
@@ -91,8 +91,8 @@ jobs:
       - run: rustup target add x86_64-pc-windows-msvc
       # Hard gate: the contract crate must stay portable — passes today,
       # fails loudly if OS/UI deps ever leak into core.
-      - name: cargo check oxdive-core (windows target)
-        run: cargo check -p oxdive-core --target x86_64-pc-windows-msvc
+      - name: cargo check oxkite-core (windows target)
+        run: cargo check -p oxkite-core --target x86_64-pc-windows-msvc
       # Informational: the bin needs MSVC build tools (lib.exe) that Linux
       # CI lacks — the hard gate is the windows-latest job below.
       - name: cargo check workspace (windows target)
@@ -118,14 +118,14 @@ jobs:
       # to the Windows wait builtin instead.
       - name: session e2e tests
         shell: bash
-        run: timeout 300 cargo test -p oxdive e2e_ -- --ignored --test-threads 1
+        run: timeout 300 cargo test -p oxkite e2e_ -- --ignored --test-threads 1
         env:
-          OXDIVE_TEST_DISPLAY: "1"
+          OXKITE_TEST_DISPLAY: "1"
 
   # WI-0014: real macOS runner — xa11y-macos compiles an ObjC shim and
   # gpui links Metal/AppKit, so the workspace only compiles on a true
   # macOS toolchain. TCC grants are unobtainable under SIP, so
-  # OXDIVE_TEST_DISPLAY runs assert the caps-false degrade path.
+  # OXKITE_TEST_DISPLAY runs assert the caps-false degrade path.
   check-macos-native:
     # pinned to the newest GA image; macos-latest aliases it. If the
     # arm64 pool sheds queued jobs (observed 2026-12), fall back to macos-15.
@@ -140,15 +140,15 @@ jobs:
       - name: cargo test workspace
         run: cargo test --workspace
       - name: gated substrate tests (TCC-degrade asserts)
-        run: OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive -- --ignored --test-threads 1
+        run: OXKITE_TEST_DISPLAY=1 cargo test -p oxkite -- --ignored --test-threads 1
       # WI-0015: plist lints + bundle.sh dry-run (no signing on CI).
       - name: packaging smoke
         run: |
           sed 's/${VERSION}/0.0.0/' packaging/macos/Info.plist > /tmp/Info.plist
           plutil -lint /tmp/Info.plist
           mkdir -p dist
-          : > /tmp/oxdive-dummy
-          bash packaging/macos/bundle.sh /tmp/oxdive-dummy 0.0.0 --dry-run
+          : > /tmp/oxkite-dummy
+          bash packaging/macos/bundle.sh /tmp/oxkite-dummy 0.0.0 --dry-run
 
   # WI-0030: live-model leg — real ollama service + real provider wire +
   # real display. continue-on-error: LLM nondeterminism reports as an
@@ -187,15 +187,15 @@ jobs:
           # Pull via the API — no container-name dependency.
           curl -fsS http://localhost:11434/api/pull \
             -d '{"name":"qwen3:1.7b","stream":false}'
-      - run: cargo build -p oxdive
+      - run: cargo build -p oxkite
       # Thin liveness asserts: session reaches Done through the real
       # provider path. Never asserts model correctness. Mode grep accepts
       # JsonPrompt — the probe degrade is tracked as WI-0017.
       - name: live session under xvfb
         run: |
-          OXDIVE_TEST_DISPLAY=1 dbus-run-session -- \
+          OXKITE_TEST_DISPLAY=1 dbus-run-session -- \
             sh -c '/usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 2; \
-                   xvfb-run -a timeout 300 ./target/debug/oxdive run \
+                   xvfb-run -a timeout 300 ./target/debug/oxkite run \
                      --base-url http://localhost:11434/v1 \
                      --model qwen3:1.7b \
                      "Wait 50 milliseconds, then emit the done action with a short summary." \

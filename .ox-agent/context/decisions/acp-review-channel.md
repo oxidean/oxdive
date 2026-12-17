@@ -10,7 +10,7 @@ mcp_review=<mode>`:
 
 - **`deny` (default)** — consequential actions fail closed; the tool
   result tells the agent the action needs review and suggests it
-  describe the step or have the user run `oxdive` directly.
+  describe the step or have the user run `oxkite` directly.
 - **`elicit`** — the server issues `elicitation/create` through the
   agent; approve/deny maps to allow/deny. Used where the agent
   advertises elicitation support.

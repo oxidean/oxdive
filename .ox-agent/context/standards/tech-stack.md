@@ -31,7 +31,7 @@ Prior art to crib: `lindoelio/computer-use` (Rust; tiered ax/event/activate mode
 |---|---|
 | `agent-client-protocol` 5 | Official ACP SDK — Client role spawning `devin acp` / `hermes acp` / codex / claude / gemini (features: `process`, `stdio`); MCP-over-ACP via `unstable_mcp_over_acp` |
 | `agent-client-protocol-rmcp` 5 | rmcp↔ACP bridge — exposes our computer tools to spawned agents |
-| `rmcp` 3 | Official Rust MCP SDK — OxDive's computer-tools server |
+| `rmcp` 3 | Official Rust MCP SDK — oxkite's computer-tools server |
 | `reqwest` + `serde` + `serde_json` | OpenAI-compatible tool loop (Ollama, Ninfer, LiteLLM, vLLM, OpenAI) + Devin Cloud REST |
 | `portable-pty` 0.9 | Agent subprocesses |
 | `tokio` 1 | Async runtime |
@@ -73,7 +73,7 @@ Debian/Ubuntu equivalents live in `docs/research/substrate.md`; CI images instal
 - **SendInput can't cross integrity levels** — elevated targets need UIA `Invoke` or a `uiAccess="true"` manifest (requires signing + Program Files install). Elevated apps get `ax:false`-style degradation, not silent failure.
 - **rdev's Windows hook can't see `LLKHF_INJECTED`** — echo suppression relies on the `dwExtraInfo` marker + `ActuationLog` correlation, same contract as Linux.
 - **enigo `set_dpi_awareness()` is mandatory on Windows** — Per-Monitor-V2 or absolute coords DPI-virtualize on scaled displays. Called in `WindowsComputer::detect()`.
-- **Native host smoke**: `wslpath -w` the exe path and run via `powershell.exe` — `OXDIVE_PROBE=1 oxdive.exe` prints caps (verified live: all legs true on Jesse's desktop).
+- **Native host smoke**: `wslpath -w` the exe path and run via `powershell.exe` — `OXKITE_PROBE=1 oxkite.exe` prints caps (verified live: all legs true on Jesse's desktop).
 - `windows-sys` + `uiautomation` are `[target.'cfg(windows)'.dependencies]`; `x11rb`/`xa11y`/`wl-cast`/`atspi` under `cfg(linux)` — keep new OS deps gated the same way or the unused-deps lint fires on the other target.
 
 ## Build-environment gotchas — macOS (WI-0014, 2026-12-16)
@@ -92,11 +92,11 @@ Debian/Ubuntu equivalents live in `docs/research/substrate.md`; CI images instal
 
 ## E2e testing convention (WI-0030, 2026-12-16)
 
-- **`OXDIVE_TEST_DISPLAY=1` + `#[ignore]`** gates every display test; tests early-return without it. CI sets it under `dbus-run-session` + `xvfb-run` (linux) and on hosted `windows-latest` (real desktop).
-- **`e2e_` name prefix** = session-loop e2e in `crates/oxdive/src/e2e.rs` — real `HostComputer` + `SessionLoop` + `testkit::ScriptedSession`. CI runs them filtered + serialized: `cargo test -p oxdive e2e_ -- --ignored --test-threads 1` (one virtual display can't host parallel pointer tests).
+- **`OXKITE_TEST_DISPLAY=1` + `#[ignore]`** gates every display test; tests early-return without it. CI sets it under `dbus-run-session` + `xvfb-run` (linux) and on hosted `windows-latest` (real desktop).
+- **`e2e_` name prefix** = session-loop e2e in `crates/oxkite/src/e2e.rs` — real `HostComputer` + `SessionLoop` + `testkit::ScriptedSession`. CI runs them filtered + serialized: `cargo test -p oxkite e2e_ -- --ignored --test-threads 1` (one virtual display can't host parallel pointer tests).
 - **WSLg cannot run the frames test** — XWayland's root has no readable framebuffer (`xcb protocol error`); `has_frame` asserts are xvfb-CI-only by design. Move/deny/steer e2e DO run on WSLg (`DISPLAY=:0`); `pointer_pos` needs `xdotool` on PATH (`pacman -Sp xdotool` + `bsdtar -x` into `~/.local` for a no-sudo local copy; `libxdo.so` ships inside that package — set `LD_LIBRARY_PATH`).
 - **Deny semantics bite scripted waves**: a denied consequential action drops its whole pending tail — a `done` action trailing a denied move in the SAME wave never runs; script a second wave (the provider's results re-prompt pops it) or the loop waits forever.
 - **`testkit`** (`src/testkit.rs`, `#[cfg(test)]`) holds `ScriptedSession`/`Journal`/`ObsFacts`/`ScriptedUi`/`UiJournal` — journals `ReviewRequest`s typed, prompt observation facts (`has_frame`, dims, `has_ax`).
 - **Live-model leg** (`e2e-live` job): `services.ollama` + `curl /api/pull` for `qwen3-vl:4b` (smallest tool-calling vision model — `--vision` needs a VL model or ollama rejects image parts), `continue-on-error: true`, asserts `mode: ToolCalls` + `Done` in the log only.
-- **wiremock provider leg needs NO display** — keep such tests ungated (`provider/compat/tests.rs`), not behind `OXDIVE_TEST_DISPLAY`.
-- **Granted-runtime harness (WI-0028)**: `packaging/macos/granted-check.sh` — doctor preflight → serialized e2e suite → report; prefers codesigned `dist/Oxdive.app`, falls back to cargo/terminal identity. CI `granted-macos-e2e` is `workflow_dispatch`-only on `[self-hosted, macOS]` — enroll a runner + GUI-session grants before dispatching. `mod e2e` now includes macos; `pointer_pos` uses `CGEvent::new(src).location()` (out-of-band from the enigo write path).
+- **wiremock provider leg needs NO display** — keep such tests ungated (`provider/compat/tests.rs`), not behind `OXKITE_TEST_DISPLAY`.
+- **Granted-runtime harness (WI-0028)**: `packaging/macos/granted-check.sh` — doctor preflight → serialized e2e suite → report; prefers codesigned `dist/Oxkite.app`, falls back to cargo/terminal identity. CI `granted-macos-e2e` is `workflow_dispatch`-only on `[self-hosted, macOS]` — enroll a runner + GUI-session grants before dispatching. `mod e2e` now includes macos; `pointer_pos` uses `CGEvent::new(src).location()` (out-of-band from the enigo write path).

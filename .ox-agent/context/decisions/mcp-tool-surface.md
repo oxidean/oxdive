@@ -5,7 +5,7 @@ Analysis: `work/active/WI-0008-*/artifacts/brainstorm-mcp-tool-surface.md`.
 
 ## Decision
 
-`oxdive mcp-serve` exposes:
+`oxkite mcp-serve` exposes:
 
 - **`computer { actions: […] }`** — takes the canonical `ActionBatch`
   schema verbatim; schemars derives the MCP tool's input schema from the

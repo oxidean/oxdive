@@ -7,7 +7,7 @@ analysis: `work/active/WI-0001-*/artifacts/brainstorm-action-schema.md`.
 ## Decision
 
 The canonical action schema is a **tagged serde enum**
-(`#[serde(tag = "action", rename_all = "snake_case")]`) in `oxdive-core`,
+(`#[serde(tag = "action", rename_all = "snake_case")]`) in `oxkite-core`,
 with `schemars` deriving the JSON-Schema consumed by OpenAI `tools[]`,
 MCP tool definitions, and docs — one source of truth.
 

@@ -1,4 +1,4 @@
-# OxDive — plan
+# oxkite — plan
 
 A cross-platform (macOS / Windows / Linux) reverse-engineered equivalent of OpenAI's **Skydive** — "use your computer at the speed of thought" — written in **Rust** on **GPUI**, provider-agnostic by design (OpenAI, Devin, Hermes, any OpenAI-compatible endpoint, local GUI models), built under the **ox-agent** AI-SDLC pipeline.
 
@@ -10,11 +10,11 @@ Research digests: `docs/research/skydive.md` (feature surface + reverse-engineer
 
 Thin desktop client streams continuous screen video + mic audio to a remote interleaved model loop (GPT-6.1 Terra) which returns `computer.commands` the client executes with its own cursor — voice-first, steerable mid-action, draws annotations on your screen. macOS-only, ChatGPT Pro-only, cloud-only, OpenAI-only.
 
-OxDive keeps the UX and the client architecture, and opens the two things OpenAI locked: the **OS** and the **agent provider**.
+oxkite keeps the UX and the client architecture, and opens the two things OpenAI locked: the **OS** and the **agent provider**.
 
 ## 2. Feature-match target
 
-| SkyDive capability | OxDive match |
+| SkyDive capability | oxkite match |
 |---|---|
 | Hotkey-summoned floating bar (⌃Space) | Global hotkey (`rdev`) + frameless always-on-top GPUI bar window, systray presence |
 | Sees screen continuously | `Computer::observe` — capture stream (`xcap`) **+ AX tree** (`xa11y`) — structured grounding, an improvement over pure pixels |
@@ -36,27 +36,27 @@ OxDive keeps the UX and the client architecture, and opens the two things OpenAI
 ## 3. Architecture
 
 ```
-┌─────────────────────── oxdive (one Rust binary per OS) ────┐
-│  crates/oxdive        app entry — GPUI app, --daemon mode  │
-│  crates/oxdive-ui     bar, transcript, permissions,        │
+┌─────────────────────── oxkite (one Rust binary per OS) ────┐
+│  crates/oxkite        app entry — GPUI app, --daemon mode  │
+│  crates/oxkite-ui     bar, transcript, permissions,        │
 │                       overlay annotations, indicators      │
-│  crates/oxdive-voice  cpal mic → STT/audio → prompt chan   │
-│  crates/oxdive-agent  observe→think→act loop, steering,    │
+│  crates/oxkite-voice  cpal mic → STT/audio → prompt chan   │
+│  crates/oxkite-agent  observe→think→act loop, steering,    │
 │                       speculative queue, cancel            │
-│  crates/oxdive-safety consequential gate, injection guard, │
+│  crates/oxkite-safety consequential gate, injection guard, │
 │                       takeover detection                   │
-│  crates/oxdive-computer  Computer trait — capture/input/ax │
+│  crates/oxkite-computer  Computer trait — capture/input/ax │
 │    ├── linux   xcap · enigo/XTest · wl-cast/portal · atspi │
 │    ├── windows xcap DXGI · enigo/SendInput · uiautomation  │
 │    └── macos   xcap/scap SCK · enigo/CGEvent · xa11y-macos │
-│  crates/oxdive-provider  Provider trait                    │
+│  crates/oxkite-provider  Provider trait                    │
 │    ├── compat     OpenAI-compat tool loop (reqwest)        │
 │    ├── acp        agent-client-protocol → devin/hermes/…   │
 │    ├── devincloud REST sessions (delegated)                │
 │    └── guimodel   UI-TARS/OpenCUA action parser            │
-│  crates/oxdive-mcp    rmcp server — computer tools out     │
+│  crates/oxkite-mcp    rmcp server — computer tools out     │
 │                       (ACP agents + external tools)        │
-│  crates/oxdive-action canonical action schema (serde;      │
+│  crates/oxkite-action canonical action schema (serde;      │
 │                       public MCP/tool contract)            │
 └────────────────────────────────────────────────────────────┘
 ```
@@ -64,22 +64,22 @@ OxDive keeps the UX and the client architecture, and opens the two things OpenAI
 Two agent archetypes share the substrate:
 
 - **Driver mode** (SkyDive's shape): built-in loop feeds observation frames to an OpenAI-compat/GUI model; tool calls → `Computer::act`.
-- **Delegate mode** (our edge): an ACP agent (Devin local, Hermes, Codex…) or Devin Cloud session receives the task; OxDive's MCP tool server gives it `screenshot/click/type/…` so it can actually work the desktop. Permission requests route to the bar.
+- **Delegate mode** (our edge): an ACP agent (Devin local, Hermes, Codex…) or Devin Cloud session receives the task; oxkite's MCP tool server gives it `screenshot/click/type/…` so it can actually work the desktop. Permission requests route to the bar.
 
 ## 4. Repo layout
 
 ```
-oxdive/
+oxkite/
   Cargo.toml / Cargo.lock    # workspace
   rust-toolchain.toml        # channel = stable (GPUI tracks latest stable)
   crates/
-    oxdive/                  # bin entry — GPUI app, --daemon headless mode
-    oxdive-action/           # canonical action schema (public: MCP contract)
-    oxdive-computer/         # Computer trait + linux/windows/macos impls
-    oxdive-provider/         # Provider trait + 4 adapters
-    oxdive-ui/               # GPUI views: bar, transcript, permissions, overlay
-    oxdive-voice/            # cpal mic → STT/audio → prompt channel
-    oxdive-mcp/              # rmcp server exposing computer tools
+    oxkite/                  # bin entry — GPUI app, --daemon headless mode
+    oxkite-action/           # canonical action schema (public: MCP contract)
+    oxkite-computer/         # Computer trait + linux/windows/macos impls
+    oxkite-provider/         # Provider trait + 4 adapters
+    oxkite-ui/               # GPUI views: bar, transcript, permissions, overlay
+    oxkite-voice/            # cpal mic → STT/audio → prompt channel
+    oxkite-mcp/              # rmcp server exposing computer tools
   docs/research/*.md         # the three digests
   .ox-agent/                 # scaffolded SDLC state
   PLAN.md
@@ -129,7 +129,7 @@ Surfaced by the 2026-12-16 live smoke against `ninfer-serve` (qwen3.8-27b, OpenA
 | WI-0024 | safety: halt chord during blocking stdin review | `ConsoleSink::review` blocks on `read_line` — Esc×2 can't interrupt a parked review (deferred WI-4) |
 | WI-0025 | wayland portal leg completeness | Chord-only (no `Activity` signal), F-keys gap — mostly portal-API-inherent; document + implement what the portal allows |
 | WI-0026 | voice: hold-to-speak + offline STT | Chords are press-only (no release event → substrate extension); whisper backend returns `Unsupported` — only OpenAI-compat STT works |
-| WI-0027 | packaging: source-build `oxdive` PKGBUILD (shipped) | Only `oxdive-bin` (binary) PKGBUILD ships — add a `cargo build` source variant |
+| WI-0027 | packaging: source-build `oxkite` PKGBUILD (shipped) | Only `oxkite-bin` (binary) PKGBUILD ships — add a `cargo build` source variant |
 | WI-0028 | macOS granted-runtime validation (shipped) | CI verifies compile/lint/unit with TCC-degrade asserts; nobody has run the bar on a real Mac with grants — needs hardware/service runner |
 | WI-0029 | session: result visibility before terminal `done` | A `done` in the same batch as a failing action hides the failure — the model declared success on a bounds-rejected move. Consider a post-actuation verify affordance |
 | WI-0030 | CI e2e suite — scripted session + live-model leg (shipped) | WSLg blindness is environmental (XWayland has no framebuffer); CI already proves capture works under Xvfb. Add: (a) scripted-provider session e2e driving the real `SessionLoop`+substrate under xvfb asserting real frame bytes + pointer delta, (b) wiremock contract e2e, (c) non-blocking Ollama live-model leg |
@@ -140,6 +140,6 @@ Surfaced by the 2026-12-16 live smoke against `ninfer-serve` (qwen3.8-27b, OpenA
 - **Wayland is partial by nature** — GNOME/KDE capture+input needs portal+PipeWire+RemoteDesktop (`ashpd` + `pipewire`/`wl-cast` paths exist in Rust — better coverage than the Go options); no guaranteed always-on-top/global-hotkey/cursor-pos. Ship X11 + best-effort Wayland, document.
 - **Linux-first dev loop runs on WSLg** — this box exposes Wayland + XWayland, so capture/input/overlay paths are testable locally; bare-metal GNOME/KDE/wlroots validation still required before release (global hotkey + always-on-top differ under WSLg).
 - **macOS last** — can't be tested from this WSL box; needs hardware access from Jesse or CI runners. `xa11y-macos`/`objc2` AX is the least battle-tested leg — WI-14 spikes it.
-- **GPUI is pre-1.0** — breaking API churn on upgrades; pin + upgrade deliberately, keep UI behind `oxdive-ui`. Overlay click-through/always-on-top flags verified per-OS in the WI-3 spike.
+- **GPUI is pre-1.0** — breaking API churn on upgrades; pin + upgrade deliberately, keep UI behind `oxkite-ui`. Overlay click-through/always-on-top flags verified per-OS in the WI-3 spike.
 - **Prompt injection on screen content** is a live problem everywhere (Terra itself circumvents warnings 29.6% in max-effort evals) — our gate + domain policy is a mitigation, not a fix.
 - **Rust build cost** — big dependency graph (GPUI + media + substrate); `kache` cache mitigates locally and in CI (`kunobi-ninja/kache-action@v1`).

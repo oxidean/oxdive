@@ -1,9 +1,9 @@
 ---
 covers:
-  - crates/oxdive/src/testkit.rs
-  - crates/oxdive/src/e2e.rs
-  - crates/oxdive/src/session.rs
-  - crates/oxdive/src/main.rs
+  - crates/oxkite/src/testkit.rs
+  - crates/oxkite/src/e2e.rs
+  - crates/oxkite/src/session.rs
+  - crates/oxkite/src/main.rs
   - .github/workflows/ci.yml
   - .ox-agent/context/standards/tech-stack.md
 ---
@@ -16,7 +16,7 @@ Turn the manually-verified Ninfer smoke path into permanent automated coverage:
 a scripted `Session` drives the real `SessionLoop` against the real
 `LinuxComputer`/`WindowsComputer` under a virtual display in CI, asserting real
 frame bytes in journaled observations, gate-held actuation, and physical pointer
-deltas. A non-blocking live-model leg exercises the shipped `oxdive run` against
+deltas. A non-blocking live-model leg exercises the shipped `oxkite run` against
 a GHA-hosted ollama service.
 
 ## ADRs of record
@@ -61,7 +61,7 @@ the existing 140+ tests beyond the `use` path.
 
 ### 2. `src/e2e.rs` — scripted session e2e module (cfg(all(test, any(linux, windows))))
 
-`#[ignore = "...— OXDIVE_TEST_DISPLAY=1"]` + `display_on()` env early-return,
+`#[ignore = "...— OXKITE_TEST_DISPLAY=1"]` + `display_on()` env early-return,
 mirroring `computer/linux/mod.rs`'s `display_tests` convention. Suite:
 
 - **`e2e_scripted_session_moves_pointer_with_real_frames`** — the load-bearing
@@ -99,15 +99,15 @@ A `CompatProvider`-against-wiremock e2e lives as a normal `#[tokio::test]`
 (non-ignored, in `provider/compat` tests or `e2e.rs` unignored sibling):
 scripted SSE/chat-completions responses emitting `tool_calls` → asserts the
 loop classifies `ToolCalls` mode, executes, reaches `Done`. No display, no
-`OXDIVE_TEST_DISPLAY` — runs in `cargo test --workspace` everywhere.
+`OXKITE_TEST_DISPLAY` — runs in `cargo test --workspace` everywhere.
 
 ### 4. `ci.yml` wiring
 
 - linux job, after `substrate display tests`: add
-  `xvfb-run -a cargo test -p oxdive e2e_ -- --ignored --test-threads 1` inside
+  `xvfb-run -a cargo test -p oxkite e2e_ -- --ignored --test-threads 1` inside
   the existing `dbus-run-session` wrapper (same at-spi boot; second xvfb
   instance ~2s).
-- `check-windows-native`: add `OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive e2e_
+- `check-windows-native`: add `OXKITE_TEST_DISPLAY=1 cargo test -p oxkite e2e_
   -- --ignored --test-threads 1` step — hosted runners have interactive
   desktops.
 - `check-macos-native`: unchanged (degrade asserts already run there).
@@ -115,22 +115,22 @@ loop classifies `ToolCalls` mode, executes, reaches `Done`. No display, no
   `services: ollama: { image: ollama/ollama, ports: [11434] }` → health-wait →
   `curl /api/pull` for `qwen3-vl:4b` (a VL tag — `--vision` image parts
   need a vision model; `qwen3:4b` is text-only) → `cargo build` →
-  `xvfb-run -a ./target/debug/oxdive run --base-url
+  `xvfb-run -a ./target/debug/oxkite run --base-url
   http://localhost:11434/v1 --model qwen3-vl:4b --vision "<task>"`
-  (flags — `cmd_run` doesn't read `OXDIVE_BASE_URL`/`OXDIVE_MODEL`).
+  (flags — `cmd_run` doesn't read `OXKITE_BASE_URL`/`OXKITE_MODEL`).
   Asserts: exit 0 and log contains `mode: ToolCalls` + `[status] Done`
   (the ConsoleSink status format — a bare `Done` grep can match summary
   text). Never asserts model correctness.
 
 ### 5. Docs
 
-`tech-stack.md` gains an `## e2e testing` entry: the OXDIVE_TEST_DISPLAY
+`tech-stack.md` gains an `## e2e testing` entry: the OXKITE_TEST_DISPLAY
 convention, the `e2e_` prefix contract, why WSLg can't run it locally, and the
 runbook for a local X server.
 
 ## Acceptance criteria
 
-1. `cargo test -p oxdive e2e_ -- --ignored` under `OXDIVE_TEST_DISPLAY=1` on a
+1. `cargo test -p oxkite e2e_ -- --ignored` under `OXKITE_TEST_DISPLAY=1` on a
    real X display runs ≥4 tests: done-reaching scripted loop with real frame
    bytes asserted, gate-review journal asserted pre-actuation, pointer delta
    verified out-of-process.
@@ -140,7 +140,7 @@ runbook for a local X server.
    the existing xvfb+dbus environment with no new apt deps.
 4. Windows leg runs the same `e2e_` filter natively on `windows-latest`.
 5. `e2e-live` job exists, is `continue-on-error: true`, pulls qwen3:4b, runs
-   `oxdive run` under xvfb, reports green/annotation on liveness.
+   `oxkite run` under xvfb, reports green/annotation on liveness.
 6. `cargo test --workspace` (ungated) still green — testkit extraction is a
    pure move; wiremock leg adds ≤ ~10s.
 7. Existing `#[ignore]` substrate tests unchanged and still run under the

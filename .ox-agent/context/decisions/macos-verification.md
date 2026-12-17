@@ -9,7 +9,7 @@ Add `check-macos-native` to CI mirroring `check-windows-native`:
 `macos-latest` (arm64, WindowServer). Env-gated display tests run
 TCC-aware: ungranted grants → assert the caps-false degrade path
 (spec'd behavior) and skip live ax/capture/input asserts. The
-`OXDIVE_PROBE` binary ships compiled; a Jesse-run probe on a real Mac
+`OXKITE_PROBE` binary ships compiled; a Jesse-run probe on a real Mac
 yields granted-path evidence in minutes — documented, not gated.
 
 ## Rationale

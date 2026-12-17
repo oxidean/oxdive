@@ -9,10 +9,10 @@
 # (session loop on the real substrate) -> PASS/FAIL report.
 #
 # Usage:
-#   granted-check.sh [--bin /path/to/oxdive]
+#   granted-check.sh [--bin /path/to/oxkite]
 #   granted-check.sh --help
 # Binary resolution order:
-#   1. --bin argument, 2. dist/Oxdive.app (codesign-verified),
+#   1. --bin argument, 2. dist/Oxkite.app (codesign-verified),
 #   3. cargo dev path (grants bind to the TERMINAL app).
 set -euo pipefail
 
@@ -43,8 +43,8 @@ resolve_bin() {
     IDENTITY="explicit --bin ($BIN)"
     return
   fi
-  local app_bin="dist/Oxdive.app/Contents/MacOS/oxdive"
-  if [ -x "$app_bin" ] && codesign --verify "dist/Oxdive.app" >/dev/null 2>&1; then
+  local app_bin="dist/Oxkite.app/Contents/MacOS/oxkite"
+  if [ -x "$app_bin" ] && codesign --verify "dist/Oxkite.app" >/dev/null 2>&1; then
     BIN="$app_bin"
     IDENTITY="signed .app (stable TCC identity)"
     return
@@ -52,17 +52,17 @@ resolve_bin() {
   BIN=""   # cargo path — resolved lazily
 }
 
-echo "== oxdive granted-runtime check (macOS) =="
+echo "== oxkite granted-runtime check (macOS) =="
 resolve_bin
 echo "identity: $IDENTITY"
 echo
 
-echo "-- step 1/3: TCC preflight (oxdive doctor) --"
+echo "-- step 1/3: TCC preflight (oxkite doctor) --"
 set +e
 if [ -n "$BIN" ]; then
   DOCTOR_OUT=$("$BIN" doctor 2>&1)
 else
-  DOCTOR_OUT=$(cargo run -q -p oxdive -- doctor 2>&1)
+  DOCTOR_OUT=$(cargo run -q -p oxkite -- doctor 2>&1)
 fi
 DOCTOR_RC=$?
 set -e
@@ -79,7 +79,7 @@ echo
 
 echo "-- step 2/3: e2e suite on the real substrate --"
 set +e
-E2E_OUT=$(OXDIVE_TEST_DISPLAY=1 cargo test -p oxdive e2e_ -- --ignored --test-threads 1 2>&1)
+E2E_OUT=$(OXKITE_TEST_DISPLAY=1 cargo test -p oxkite e2e_ -- --ignored --test-threads 1 2>&1)
 E2E_RC=$?
 set -e
 echo "$E2E_OUT"

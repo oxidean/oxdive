@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="56" fill="#16181d"/>
-  <!-- dive glyph: a cursor dropping in on a target ring -->
-  <circle cx="128" cy="96" r="52" fill="none" stroke="#3b4252" stroke-width="6" stroke-dasharray="10 14"/>
-  <circle cx="128" cy="96" r="30" fill="none" stroke="#525d76" stroke-width="5" stroke-dasharray="6 10"/>
-  <g transform="translate(96 108) rotate(14 32 60)">
-    <path d="M32 0 L32 92 L58 66 L74 112 L92 104 L76 60 L112 60 Z" fill="#7aa2f7"/>
-  </g>
-  <path d="M64 208 q32 -18 64 -8 q32 10 64 -8" fill="none" stroke="#3b4252" stroke-width="8" stroke-linecap="round"/>
+  <rect width="256" height="256" rx="56" fill="#16171a"/>
+  <!-- oxkite: faceted kite diamond in the octahedron's facet language, oxide palette -->
+  <path d="M124 38 L72 108 L124 108 Z" fill="#ffb98b"/>
+  <path d="M124 38 L176 108 L124 108 Z" fill="#ec7a32"/>
+  <path d="M72 108 L124 178 L124 108 Z" fill="#c95408"/>
+  <path d="M176 108 L124 178 L124 108 Z" fill="#853804"/>
+  <path d="M124 38 L124 178 M72 108 L176 108" stroke="#16171a" stroke-width="2.5" opacity="0.5"/>
+  <!-- tail: sagging string + oxide bows -->
+  <path d="M124 178 Q146 200 151 226" fill="none" stroke="#9aa4b2" stroke-width="3" stroke-linecap="round"/>
+  <path d="M139 197 L132 192 L133 202 Z M139 197 L146 192 L145 202 Z" fill="#bf4b0a"/>
+  <path d="M149 219 L142 214 L143 224 Z M149 219 L156 214 L155 224 Z" fill="#bf4b0a"/>
 </svg>

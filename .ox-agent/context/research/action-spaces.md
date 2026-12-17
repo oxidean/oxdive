@@ -1,6 +1,6 @@
 # Reference: computer-use action spaces (prior art for the canonical schema)
 
-Purpose: inputs to OxDive's canonical action schema (WI-0001). Every provider
+Purpose: inputs to oxkite's canonical action schema (WI-0001). Every provider
 adapter translates between its native action surface and this schema; the
 executor consumes only the canonical form.
 
