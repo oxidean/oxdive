@@ -1,13 +1,13 @@
 [package]
 name = "oxkite"
-version = "0.1.0"
+version = "0.0.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Cross-platform desktop agent — a reverse-engineered, provider-agnostic OpenAI Skydive"
 
 [dependencies]
-oxkite-core = { version = "0.1.0", path = "../oxkite-core" }
+oxkite-core = { version = "0.0.1", path = "../oxkite-core" }
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
 tokio = { version = "1", features = ["full"] }
@@ -70,7 +70,7 @@ windows-sys = { version = "0.60", features = [
 ] }
 
 [dev-dependencies]
-oxkite-core = { version = "0.1.0", path = "../oxkite-core", features = ["test-support"] }
+oxkite-core = { version = "0.0.1", path = "../oxkite-core", features = ["test-support"] }
 wiremock = "0.6"
 tokio = { version = "1", features = ["full", "test-util"] }
 

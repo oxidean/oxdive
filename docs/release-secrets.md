@@ -27,5 +27,5 @@ Actions** and the corresponding step lights up on the next tag — no code chang
 - Two PKGBUILDs ship as release assets: `PKGBUILD` (`oxkite-bin`, binary
   repackage) and `oxkite-PKGBUILD` (source build). AUR publish is deferred —
   both are pushed manually when an AUR account exists.
-- First release: tag `v0.1.0` on `main` — `version-check` fails the pipeline
-  if `Cargo.toml` disagrees (currently `0.1.0`, in sync).
+- First release: tag `v0.0.1` on `main` — `version-check` fails the pipeline
+  if `Cargo.toml` disagrees (currently `0.0.1`, in sync).

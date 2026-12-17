@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "dry-run version (e.g. 0.1.0)"
+        description: "dry-run version (e.g. 0.0.1)"
         required: true
       dry_run:
         description: "skip gh release"

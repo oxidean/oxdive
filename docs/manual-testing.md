@@ -1,6 +1,6 @@
 # Manual testing — first-run checklist
 
-Per-OS hands-on pass for `main` before tagging `v0.1.0`. CI covers compile,
+Per-OS hands-on pass for `main` before tagging `v0.0.1`. CI covers compile,
 lint, unit, and scripted e2e; this list covers what CI can't: real displays,
 real permissions, real models.
 
@@ -10,7 +10,7 @@ real permissions, real models.
 cargo build --release -p oxkite        # binary: target/release/oxkite
 ```
 
-Or install from a release asset (after v0.1.0): tarball + `install.sh`,
+Or install from a release asset (after v0.0.1): tarball + `install.sh`,
 `.deb`/`.rpm`/`.pkg.tar.zst` via your package manager, or either PKGBUILD
 through `makepkg -si`.
 
