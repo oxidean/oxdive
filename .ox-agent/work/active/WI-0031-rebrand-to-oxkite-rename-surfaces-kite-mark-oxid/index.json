@@ -2,10 +2,10 @@
   "schema_version": 1,
   "id": "WI-0031",
   "title": "Rebrand to OxKite: rename surfaces, kite mark, Oxidean UI theme",
-  "state": "implementing",
+  "state": "shipped",
   "profile": "normal",
-  "current_stage": "implementation",
+  "current_stage": "shipping",
   "created_at": "2026-12-17T11:54:50Z",
-  "updated_at": "2026-12-17T11:58:23Z",
+  "updated_at": "2026-12-17T12:18:00Z",
   "git_baseline": "ac1555225887e0541ccb63f48165bc10d5fe9afd"
 }

@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-17T11:57:11Z"
+generated_at: "2026-12-17T12:06:49Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -14,11 +14,11 @@ files:
       bytes: 1161
       kind: decision
     - path: context/decisions/acp-review-channel.md
-      sha256: ee519d5858883dc7b2fe3fb744c47bd7abbc5388c6d5815ddb324b55d1390472
+      sha256: e9d2cb39e05b074b8e00e80059e0fa078b39a633afbb3f40285686bd8a5f8dea
       bytes: 1319
       kind: decision
     - path: context/decisions/action-protocol.md
-      sha256: 53f05c931ddb1f98abc8221435a2d04bc76d5c150c4aa5bfc4c015f1f4900811
+      sha256: e719f1bf80a3520a9afb0eab729d30ed24bd59fad35051ba646fbae75659f97e
       bytes: 3014
       kind: decision
     - path: context/decisions/agent-cursor-indicator.md
@@ -46,7 +46,7 @@ files:
       bytes: 628
       kind: decision
     - path: context/decisions/aur-package-shape.md
-      sha256: c2ae4d70bf2b4aa44eda158b0e1d3b870dd300db0c3d42abf5009823fb541cbc
+      sha256: a7a7bd4d23125def01df73df7ede076d642da786924e8151ef25a5a857acd326
       bytes: 1143
       kind: decision
     - path: context/decisions/ax-resolution.md
@@ -58,7 +58,7 @@ files:
       bytes: 1380
       kind: decision
     - path: context/decisions/bar-shell-topology.md
-      sha256: f35ca1e661f65d3fb189e93f8319380e577f61b2e9f67f1725224b8b939dfdab
+      sha256: 5902309077de83c7977a16644d6967460dffb1e022c15f7cff9e968441a49c99
       bytes: 2050
       kind: decision
     - path: context/decisions/bar-ui-interaction.md
@@ -66,7 +66,7 @@ files:
       bytes: 1909
       kind: decision
     - path: context/decisions/ci-and-lint.md
-      sha256: aa50de9f9ee64afd68efc13968dc20d7a72313e438b4128ea77ced47ba3389da
+      sha256: b7e27bcde129c606a0598a2c4389b5f0b5ee517816eee7fae9643465e4ce0652
       bytes: 2144
       kind: decision
     - path: context/decisions/compat-probe-ladder.md
@@ -86,15 +86,15 @@ files:
       bytes: 1948
       kind: decision
     - path: context/decisions/crate-topology.md
-      sha256: 5b7ee5c2cc4c1c451db6217a71c0a34552c24d95f279b34be08732776e725181
+      sha256: f85b8fe32663c0da94dfa801d4fab16c6de9bb77b1c67723794c7f98b9c60fc1
       bytes: 2028
       kind: decision
     - path: context/decisions/custom-instructions.md
-      sha256: 75327ab7abf1d8bfd56866ded298c472a4512e3d42fc743d3bd82f60cedb420c
+      sha256: 83834d7f74398e0e80ad196d9f8f1726f26bcc715be7e4efc36725d0fcc2cb9e
       bytes: 1799
       kind: decision
     - path: context/decisions/delegated-overlay.md
-      sha256: 2823103bdb655051bacb31f8be04cb5e597173490186d9826383673817f2a625
+      sha256: d4af68fb8d60249674f8ba2ee3927bad0865a6055ef30c856c95345519153f1b
       bytes: 1021
       kind: decision
     - path: context/decisions/delegated-poll-synthesis.md
@@ -102,7 +102,7 @@ files:
       bytes: 2221
       kind: decision
     - path: context/decisions/devin-cloud-delegated-sessions.md
-      sha256: 68f34a554fa4c6c359ce83d72284bae4097a92ffe4de106632cf0552db8e7530
+      sha256: f9b6df824dac8ba343b1780f283ba143bb05a561782650539184a8b74a868803
       bytes: 2869
       kind: decision
     - path: context/decisions/done-wire-ergonomics.md
@@ -110,11 +110,11 @@ files:
       bytes: 958
       kind: decision
     - path: context/decisions/e2e-ci-layout.md
-      sha256: 759a25094f54dbd74acdd29171385022cbf3d2022ee65e46710243c73acbfe1a
+      sha256: 23edc85978e0ab23d0bf7249cec6f5c116007e5e1a7ed339a537f43c76512236
       bytes: 992
       kind: decision
     - path: context/decisions/e2e-cross-os-matrix.md
-      sha256: 8708e0331aa126931ecd11c428ec9a4da99e8cbcda3560e5bdc73eb09eb86d02
+      sha256: f405faa4349c294fde82604eeab896eda7b2acd953e5cc1ccfa46e446dac29cb
       bytes: 989
       kind: decision
     - path: context/decisions/e2e-gate-scripted-review.md
@@ -122,11 +122,11 @@ files:
       bytes: 882
       kind: decision
     - path: context/decisions/e2e-harness-home.md
-      sha256: 4017b51a8956bb25155af49f614c6dd911e7cdd4c48f5d556fd9eb84e72ae70d
+      sha256: e208dc7e61295c1fd48336c12ae33a8ea02d57f1a7c000d5de71afee3032aff6
       bytes: 990
       kind: decision
     - path: context/decisions/e2e-live-model-leg.md
-      sha256: 4ea092f00b9cba1e5e3ab54a9cbc6d8f5536a4008fbc1af058df0530993da502
+      sha256: fb90611e718beec0c1b29c8d9c4d2c891835247e1d9eec27b02047b05745691b
       bytes: 1069
       kind: decision
     - path: context/decisions/env-prefix-hard-rename.md
@@ -194,7 +194,7 @@ files:
       bytes: 858
       kind: decision
     - path: context/decisions/hold-to-speak-release.md
-      sha256: cf4672f8df858f3dfadf378a9ebb6a38796b5541edd29bbff22a81193b998853
+      sha256: b8269671492c0be5e1cbf8fb6716ce76a1d1952411799fd8b1647098e7b20cda
       bytes: 1672
       kind: decision
     - path: context/decisions/jsonprompt-schema-enumeration.md
@@ -206,7 +206,7 @@ files:
       bytes: 956
       kind: decision
     - path: context/decisions/language-and-ui.md
-      sha256: 75941af681bc9aa163c7fefdfa335f4bfbfc1dacdfa84618e4fd5e03be32a871
+      sha256: c91c36fc58a15f122b07d9965f1532a69624d6f3e0ecc28d698407389d44f94f
       bytes: 2306
       kind: decision
     - path: context/decisions/linux-backend-org.md
@@ -238,11 +238,11 @@ files:
       bytes: 1097
       kind: decision
     - path: context/decisions/macos-verification.md
-      sha256: cefc4a65a7f02eb10858001428628f21e7b31aa0153573a844136bff4151a49c
+      sha256: 4a4453db1a50ff43fd9a7488f793a2defdef839153522076cf2abbe6df1809b3
       bytes: 1177
       kind: decision
     - path: context/decisions/mcp-tool-surface.md
-      sha256: ec682cda3054fc194c9460e3741de404a954f5c8d70f80712bcb8546788bf97a
+      sha256: 6988d91182aac4648c455c269845d9ab6be5620209eeb14c20ccfa120d552057
       bytes: 1311
       kind: decision
     - path: context/decisions/mid-run-steering.md
@@ -254,11 +254,11 @@ files:
       bytes: 1215
       kind: decision
     - path: context/decisions/onboarding-scope.md
-      sha256: f611171a7a969f63af4e34eccf46104d9560aeab517c7bd9b8951ff999358e8e
+      sha256: ef78ac21102d82b92b3a9ca68b76ba7e0db5ffdf7077d64e6d53cb37cbec5a73
       bytes: 1106
       kind: decision
     - path: context/decisions/os-strategy.md
-      sha256: 88ee0d66d5f2a141b5f0cef35e43d714ae11e1d7669ef28b9096af6d5dc5acf3
+      sha256: c4abe3333d9efe571e22192f105176483364a91504875e7c5d08d7a8fa782a0f
       bytes: 2731
       kind: decision
     - path: context/decisions/overlay-availability.md
@@ -278,7 +278,7 @@ files:
       bytes: 959
       kind: decision
     - path: context/decisions/packaging-engine.md
-      sha256: 8d576b15093cbcadda6131317e08793ed7419de80af086cc9e8374bf29144527
+      sha256: 2c48198e3a2a1ce066eaf0f08a700263be0b683c45a4b1a931621654ab6997af
       bytes: 1983
       kind: decision
     - path: context/decisions/perception-data-payload.md
@@ -298,7 +298,7 @@ files:
       bytes: 775
       kind: decision
     - path: context/decisions/provider-spi.md
-      sha256: 1c2197f5f1840d2c57e03a810675fb3e47d92195f9a0625a43d02fd2c9b504be
+      sha256: 4e9f18b92994afb3da979accd89211671a6f8dbe5de443b8bff550934cd2a09e
       bytes: 2949
       kind: decision
     - path: context/decisions/rebrand-ordering.md
@@ -306,11 +306,11 @@ files:
       bytes: 1138
       kind: decision
     - path: context/decisions/release-signing-posture.md
-      sha256: d900e659ee7caf78f8890955f6115b36edbfdcc81936192159bd719275ebae02
+      sha256: f2174af032e22864557c9a6765a6b040436a066ed3963e6af116717876bcc6bb
       bytes: 1598
       kind: decision
     - path: context/decisions/release-workflow-topology.md
-      sha256: a30233b3c4645572fe0973c62edec4c68e270b6bd3379538f7fa8a4fabf4adf4
+      sha256: a2c24af4f95d0579435e3ad7ee16d9913cb2feedc876dfe03d103583d47c3000
       bytes: 1514
       kind: decision
     - path: context/decisions/results-channel.md
@@ -318,7 +318,7 @@ files:
       bytes: 2090
       kind: decision
     - path: context/decisions/safety-gate-placement.md
-      sha256: 54c60ac119d32f75dece24f9f2b896c29bb96e7c89bec682941e5a1401b1cc76
+      sha256: 8fc828013f3ec254b70695bd623bab4f642447db00c540342e756950d274e208
       bytes: 1367
       kind: decision
     - path: context/decisions/session-loop-ownership.md
@@ -326,11 +326,11 @@ files:
       bytes: 1781
       kind: decision
     - path: context/decisions/session-memory.md
-      sha256: 9c262e8e04829e5f2ffa8d0012f5688dd65dff8aee11657d693542be65d65245
+      sha256: 3c889cdc92cce638e5672db6131d121c246dd718c822da35f8549583ea29ab9f
       bytes: 1657
       kind: decision
     - path: context/decisions/session-mode-selection.md
-      sha256: 92a4cdd76b04d454259ded5cb7c87bf32922c08802d467227521bae7cbea7fb0
+      sha256: cdd916d2e8f3e6a580defd68028da4e93f9bd05e29049955b112a0231173249a
       bytes: 1270
       kind: decision
     - path: context/decisions/shared-rdev-inputevents.md
@@ -338,11 +338,11 @@ files:
       bytes: 1453
       kind: decision
     - path: context/decisions/source-build-pkgbuild.md
-      sha256: 276f3d1f6433dd9d533d5533c19771de2220dbdf38b590843d5312a397f38eca
+      sha256: 194d3e740b0a8bcf7d4c0cc283bc1593ba71629d52235784b7131adaea5b64b6
       bytes: 1115
       kind: decision
     - path: context/decisions/substrate-testing.md
-      sha256: 8180383e31c9671f0e44c9bbceada3ff816639e6ea5be3f6c6526e4c507b43d5
+      sha256: bf9ebd97da741205aee6558f7d8aa273767a0f6925c061f6dda844869b2250d5
       bytes: 1377
       kind: decision
     - path: context/decisions/takeover-detection.md
@@ -378,19 +378,19 @@ files:
       bytes: 1207
       kind: decision
     - path: context/decisions/windows-scope.md
-      sha256: 3ca80b8f95e4d36e7bffb68fdff3d3406b39f54b9c0e6044468688cc88b77004
+      sha256: cd645515cd347d3b7e9db882fffa4acfaf01552dc8c5e8e4079a7a34a9d5e36b
       bytes: 1252
       kind: decision
     - path: context/decisions/windows-verification.md
-      sha256: 7d75696e73c3e3ecb5d61b920c765474ad5182a6f85802ce694c6b05b9282f52
+      sha256: 93f0cb294ae2d7adad6df2b3b7848129324e467313ead7989ecfb651075899cb
       bytes: 1721
       kind: decision
     - path: context/project.yaml
-      sha256: 8ba4d37f3421eb21136482b9206170736e7528eb8c0321f1795a63f6d36e63ee
+      sha256: 5416040884bfbda900c15657ab10b39889f41373720c6d9080ce4b450a42d01c
       bytes: 565
       kind: project
     - path: context/research/action-spaces.md
-      sha256: 42df159794fdc0f643e83a606008b17db5cd172aed4554bfdf50965d745ac5f3
+      sha256: 164fc262badc6681edb5bcb96bb90cb428e22bcaa60adef52d34d9ffc6a49268
       bytes: 4058
       kind: other
     - path: context/research/gpui-overlay-mechanics.md
@@ -398,7 +398,7 @@ files:
       bytes: 4143
       kind: other
     - path: context/research/providers.md
-      sha256: 0dab6eae28332d6b68f7bd54c51ac7a368db5fd1ff176389edc4c30aaa1d78e8
+      sha256: 3110eb745bfec28d33d1f0b22a7cf16bd036398caed35f967e08b28f99c8e42f
       bytes: 6279
       kind: other
     - path: context/research/rust-linux-substrate.md
@@ -406,7 +406,7 @@ files:
       bytes: 4306
       kind: other
     - path: context/research/skydive.md
-      sha256: b7bd95388c85841530454ea2d1cb425c953ff527b60ead7c1e68697724f65104
+      sha256: e4762cf13c290129ce24103dc8708f42b87894c28023ee82d8cb2dc3a90226c5
       bytes: 5671
       kind: other
     - path: context/research/substrate.md
@@ -418,19 +418,19 @@ files:
       bytes: 2212
       kind: spec
     - path: context/specs/accessibility-element-values-via-atspivalue-and.md
-      sha256: f4ade3a97cee0a73c17245b89c5b33f28401f3d1f07e8bb0dd0d773614062d3c
+      sha256: 7d9b2dd187af6b49a9f6dc8f75ec1a9e780115dee66e7b3a3440f8dcd7bcaa17
       bytes: 2674
       kind: spec
     - path: context/specs/accessibility-focus-path-tracking-on-all-three-l.md
-      sha256: acd5b4aae725ce1039067a6453f55a964b69220048cce49015c8364f79fca0ed
+      sha256: 4b910cb1ad8814494eb6665203dbc601e76e5fb42d57e0fd2e733ee4cc3843db
       bytes: 4244
       kind: spec
     - path: context/specs/acp-provider-mcp-computer-tools-server.md
-      sha256: 3a3732d4c58c2fe3b5e10f031825b8b79eff0f5d828749c9245a31a6d681a5e5
+      sha256: 63764756e18d5612f88849c16d1ec8d5609bb60f085ef9ebc83e387811c872d2
       bytes: 5531
       kind: spec
     - path: context/specs/action-executor-safety-gate-consequential-review.md
-      sha256: 0276b585c5046aa726df65e85b60eb46977df570fcede6cfeb5f1a6816c8e61c
+      sha256: f68f806f87ad26d5df58adbb9901d82a68a460bf841fe7759fb6e67e4f75f148
       bytes: 4465
       kind: spec
       covers:
@@ -443,7 +443,7 @@ files:
         - crates/oxkite/src/computer/linux/wayland_wlr.rs
         - crates/oxkite/tests/**
     - path: context/specs/ci-e2e-suite-scripted-session-loop-live-model-le.md
-      sha256: 81274ce5a714e99f55372387752df3a3ef67407fa444f341f50ce54bd2ec1a82
+      sha256: 8638e58e1292f47fba81595d554a7c34bb8eed2c5772f348ee5096625ec86d3e
       bytes: 7843
       kind: spec
       covers:
@@ -458,11 +458,11 @@ files:
       bytes: 2311
       kind: spec
     - path: context/specs/compat-provider-resilient-tool-mode-probe.md
-      sha256: 6b0e35e22af8f1067910be6369d69936a712c714291d3b607bd1f9dc8839430a
+      sha256: d9b1adf3ac591dfe7ecb6809572680a5a1f1a09bd05b2c4a65e29803bda197c1
       bytes: 4264
       kind: spec
     - path: context/specs/computer-substrate-on-linux-x11-capture-input-ho.md
-      sha256: fefd0d5cb899ae252654620575df8f95601e4e3e438f29fd1bfb0f5bfe0eabda
+      sha256: 3e23f4b21b0e994c3fe81f38170a3752d8f804835a993768157226f060d23703
       bytes: 5083
       kind: spec
       covers:
@@ -470,11 +470,11 @@ files:
         - crates/oxkite/Cargo.toml
         - .github/workflows/ci.yml
     - path: context/specs/computer-substrate-on-macos.md
-      sha256: 24f77539bce040607e69d20072756c888119032d34a6d8144c0e76fb8a00010c
+      sha256: fbdb3d29810f779e4fc38506065164f8b2cc19f4aaaf6633339a3feabe8db866
       bytes: 4083
       kind: spec
     - path: context/specs/computer-substrate-on-windows.md
-      sha256: 198d3afff26a76767dd516a538fc172cdfdee4b051a3c0a9228ce9c628764067
+      sha256: e9841010f0d003ec029624e143351b93aa8e2c56c30cc91d2b38ca6c6f3c4a62
       bytes: 7135
       kind: spec
       covers:
@@ -490,7 +490,7 @@ files:
         - crates/oxkite/Cargo.toml
         - .github/workflows/ci.yml
     - path: context/specs/devin-cloud-delegated-sessions.md
-      sha256: f9e030c7dfbb1638b2abf15f0281ee954fe703f1c22081b50d904182280b2676
+      sha256: 33a1aa98e420e67dd277d0f9fa703ff03495bb7ed35ebbe34252784faa1dba0b
       bytes: 5948
       kind: spec
       covers:
@@ -499,11 +499,11 @@ files:
         - crates/oxkite/src/main.rs
         - crates/oxkite/src/provider/devin_cloud.rs (impl + inline wiremock tests)
     - path: context/specs/floating-bar-ui-summon-prompt-field-session-view.md
-      sha256: d3aa3cce30cca7d0fb6a7d5ff3f85150f75e7db8cfc8a6e8d2756b24a0858418
+      sha256: 36787030fca714c38445a4080709f36cf121b1d8089ef92492c2a7a036c64973
       bytes: 4960
       kind: spec
     - path: context/specs/foundations-module-layout-ci-lint-canonical-acti.md
-      sha256: 7ba5bece2a17e86a4c9a2c2fe98f5dbd248cfd17585ff500055dbdd5c489531a
+      sha256: a99b69835eabdc782a4c23b1b4c01103f8924c7cc9b5517e8c112a6f7236a8eb
       bytes: 9969
       kind: spec
       covers:
@@ -516,19 +516,19 @@ files:
         - clippy.toml
         - .gitattributes
     - path: context/specs/gui-model-adapter-ui-tars-2-opencua.md
-      sha256: dc0b9b4c656ec2eb537181e2a14e539601418c9467b7ab252dd672394e89d7b8
+      sha256: 30ceda51bf523f76487952c346ee08b97ed3b15224008c153d54a02e1ee7b8a4
       bytes: 4292
       kind: spec
     - path: context/specs/guide-mode-annotate-only-no-actuation.md
-      sha256: 4405bd75443ee699cefd88c219e085aeab0e897cdf34f5cc67280355f2d41be0
+      sha256: df22de785b2fe5d284e01c49038a10526d5bef98b095324debdfc808e0875935
       bytes: 5067
       kind: spec
     - path: context/specs/macos-granted-runtime-validation-harness.md
-      sha256: 72aee723bd54652fde8477854653e836fbc7c2766d125501163f60a5fdd91ac4
+      sha256: 4de33fe523a818895a5bac63f70a94baa77697ed689673d3880f196597d8c8b6
       bytes: 2783
       kind: spec
     - path: context/specs/openai-compatible-provider-tool-loop-first-worki.md
-      sha256: 41f6b0d2c4904488e42ba634b067d3957a78fd40b19a06ad9d6efe3571632ecf
+      sha256: 13d8b4f1e6c0b0b949714090043cf4326dca213c23924a8749bd6657160ed547
       bytes: 8118
       kind: spec
       covers:
@@ -539,7 +539,7 @@ files:
         - crates/oxkite/Cargo.toml
         - .ox-agent/context/research/providers.md
     - path: context/specs/overlay-annotations-agent-cursor-indicator.md
-      sha256: 10fde4a1004353162f6cf6baa9ab4ae0e85ff876b01907f1cd2e6852126e1a16
+      sha256: f6caeea3a9ca70c75e220714b4026ba4618211c1ea5adb0f06af089f9903ea61
       bytes: 5075
       kind: spec
       covers:
@@ -548,7 +548,7 @@ files:
         - crates/oxkite/Cargo.toml
         - Cargo.toml
     - path: context/specs/packaging-goreleaser-nfpm-pkgbuild-aur-signing-n.md
-      sha256: 693035c7fa3397a249d97e454df9c61360a80bb8f65868952f2143e162447d3e
+      sha256: 587207f790d33c95d1a41870a8e7b40ca06097851e52d9186a83c0c40d30a631
       bytes: 6031
       kind: spec
       covers:
@@ -560,23 +560,27 @@ files:
         - docs/release-secrets.md
         - packaging/gen-icons.sh
     - path: context/specs/packaging-source-build-oxkite-pkgbuild.md
-      sha256: 0fec643540e9d3ff1470395437f1ebc5bafe7484934069fc31ce46faf80b484a
+      sha256: 6a2660904da417c8fe428a574414c77398a6e17d5030ca8ed863f436e6b33075
       bytes: 1491
       kind: spec
     - path: context/specs/perception-screenshot-and-cursor-position-return.md
-      sha256: 33a1e0beddb9cf7735c44343f4abaa6d987bea5b7093d0b4bafbe61849a97b9a
+      sha256: 1e676dee1c6c3100cf31cefe4e56dac852e305351c8f95dda02eda967e3a38d3
       bytes: 3491
       kind: spec
+    - path: context/specs/rebrand-to-oxkite-rename-surfaces-kite-mark-oxid.md
+      sha256: 13292a84a519aa2faf05ee3c78aac6674329e1cd8a6de754da77651b2924c140
+      bytes: 3893
+      kind: spec
     - path: context/specs/safety-halt-chord-during-blocking-stdin-review.md
-      sha256: d2ab69e612e09a24a9fff418b4381a1d1c6bfcd86841ac6f426fab999111004c
+      sha256: 0ff5bf429c0c7428adf4e1de3be9b4fed5a303b3f2a4993922e349bbf240b6ea
       bytes: 2204
       kind: spec
     - path: context/specs/safety-real-focused-app-identity-for-grants.md
-      sha256: 0e7a43e3c60d5829f936a3680b0d7ded7a6aa12fe9f63155bae1f9f52c3e1365
+      sha256: 8b884c554a1c18c559441632a529b6088705cdda59a6110c4a58e98ba9b230ff
       bytes: 3652
       kind: spec
     - path: context/specs/session-memory-custom-instructions-steering-poli.md
-      sha256: 10aecf1b0cd2e6ea4dcd070b35837def2c08f675931c4bc7d195125f5cb70027
+      sha256: 8511f9f6d50e443e7de1d406c378a7958b044d918ac3b24bfa2c588e05a3c5d6
       bytes: 5003
       kind: spec
       covers:
@@ -589,26 +593,26 @@ files:
         - crates/oxkite/src/provider/compat/mod.rs
         - crates/oxkite/src/provider/devin_cloud.rs
     - path: context/specs/session-post-actuation-result-visibility-before.md
-      sha256: 414c2f32316b67836d97ef7cfa001e7e62ecd7e100f3098d22794dbe0668e884
+      sha256: dd0b92990cfe482dd730ef3ee0875257422a83edc8ddf83a8d611254297d7f4a
       bytes: 1222
       kind: spec
     - path: context/specs/substrate-observe-partial-failure-degrade-with-w.md
-      sha256: 3e742aa9fbf7707a66249077d54176be3150ae6a0d173937763bb1ca348a326c
+      sha256: 528b2790bdd32ae3ae21fb4a408f5aca278ac0268917cc7d19624aeb4513ae01
       bytes: 3955
       kind: spec
     - path: context/specs/voice-hold-to-speak-via-release-events-and-offli.md
-      sha256: 8fa950a16a9b3226c57575596c165477e88c46f24a612094e37e9ee7d95933ff
+      sha256: 7afc003e1457260329670a2b6517326a1f1339b1348b4d03840f8f53b1e4f492
       bytes: 2060
       kind: spec
     - path: context/specs/voice-pipeline.md
-      sha256: c5da7088e57f030df66930cb243e5b11516e689f861e207a00c5bba0c9c05a93
+      sha256: ff75b032abf4baa86490b8095e9adf7608d00238a20a12b4699d4652596b4749
       bytes: 4466
       kind: spec
     - path: context/specs/wayland-portal-leg-completeness.md
-      sha256: 5521279850f556ea875909d2f0830b6d8d861fa8e84cf7bb5097b156985cba5d
+      sha256: 7ed6b9016a958fb48e8b273b6aef91c6ae454a72c2ba1a4d762861fd0299a4d6
       bytes: 1234
       kind: spec
     - path: context/standards/tech-stack.md
-      sha256: cfa6cb21297ccad819a2e2c3f2e48636fff33e2ecd1e2110aba3b8185e81674c
+      sha256: 047253074aee5924ec7d531116a2f8fa6ea9f9671058c13e14f5a48c262e1f53
       bytes: 11101
       kind: standard
