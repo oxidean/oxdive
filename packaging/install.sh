@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Oxdive installer — fetches the release tarball for your platform and
+# Oxkite installer — fetches the release tarball for your platform and
 # installs the binary + desktop entry. Usage:
-#   curl -fsSL https://github.com/oxidean/oxdive/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/oxidean/oxkite/releases/latest/download/install.sh | sh
 set -euo pipefail
 
-REPO="oxidean/oxdive"
-VER="${OXDIVE_VERSION:-latest}"
+REPO="oxidean/oxkite"
+VER="${OXKITE_VERSION:-latest}"
 
 case "$(uname -sm)" in
   "Linux x86_64") T="x86_64-unknown-linux-gnu" ;;
@@ -20,17 +20,17 @@ if [ "$VER" = latest ]; then
   [ -n "$TAG" ] || { echo "could not resolve latest release tag" >&2; exit 1; }
   VER="${TAG#v}"
 fi
-URL="https://github.com/${REPO}/releases/download/v${VER}/oxdive-${VER}-${T}.tar.gz"
+URL="https://github.com/${REPO}/releases/download/v${VER}/oxkite-${VER}-${T}.tar.gz"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 echo "downloading $URL"
-curl -fsSL "$URL" -o "$TMP/oxdive.tar.gz"
-tar -xzf "$TMP/oxdive.tar.gz" -C "$TMP"
+curl -fsSL "$URL" -o "$TMP/oxkite.tar.gz"
+tar -xzf "$TMP/oxkite.tar.gz" -C "$TMP"
 
-PREFIX="${OXDIVE_PREFIX:-$HOME/.local}"
-install -Dm755 "$TMP/oxdive" "$PREFIX/bin/oxdive"
-if [ -f "$TMP/oxdive.desktop" ]; then
-  install -Dm644 "$TMP/oxdive.desktop" "$PREFIX/share/applications/oxdive.desktop" 2>/dev/null || true
-  install -Dm644 "$TMP/icon.png" "$PREFIX/share/icons/hicolor/256x256/apps/oxdive.png" 2>/dev/null || true
+PREFIX="${OXKITE_PREFIX:-$HOME/.local}"
+install -Dm755 "$TMP/oxkite" "$PREFIX/bin/oxkite"
+if [ -f "$TMP/oxkite.desktop" ]; then
+  install -Dm644 "$TMP/oxkite.desktop" "$PREFIX/share/applications/oxkite.desktop" 2>/dev/null || true
+  install -Dm644 "$TMP/icon.png" "$PREFIX/share/icons/hicolor/256x256/apps/oxkite.png" 2>/dev/null || true
 fi
-echo "installed $PREFIX/bin/oxdive — launch it, or run 'oxdive doctor' to check permissions"
+echo "installed $PREFIX/bin/oxkite — launch it, or run 'oxkite doctor' to check permissions"

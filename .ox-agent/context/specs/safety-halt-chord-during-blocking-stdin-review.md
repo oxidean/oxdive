@@ -41,5 +41,5 @@
 6. [VERIFIED] Full gates: `cargo test`, clippy `-D warnings`, fmt, deny.
 
 ## Files
-- `crates/oxdive/src/session.rs` — stash, method, helpers, call-site
+- `crates/oxkite/src/session.rs` — stash, method, helpers, call-site
   wraps, `ConsoleSink` spawn_blocking, `ReviewHalt` marker, tests.

@@ -5,7 +5,7 @@ Context: WI-0008 spec contract 5.
 
 ## Decision
 
-`oxdive mcp-serve` executes tools with `NullOverlay`: the server runs as
+`oxkite mcp-serve` executes tools with `NullOverlay`: the server runs as
 a subprocess of the ACP agent — a separate process that can't share the
 session's GPUI overlay channel. `Annotate`/`PointerEmphasis`/
 `ClearAnnotations` actions return `ok:false` with

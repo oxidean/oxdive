@@ -6,7 +6,7 @@ Status: accepted 2026-12-16 (WI-0030 brainstorming).
 
 The e2e module compiles under `cfg(any(target_os = "linux",
 target_os = "windows"))`. Linux runs it under xvfb-run; the
-`check-windows-native` job adds `OXDIVE_TEST_DISPLAY=1 cargo test --
+`check-windows-native` job adds `OXKITE_TEST_DISPLAY=1 cargo test --
 --ignored --test-threads 1` — hosted Windows runners have interactive
 desktops where SendInput works. macOS CI cannot obtain TCC grants under
 SIP, so the `check-macos-native` leg keeps its existing caps-false

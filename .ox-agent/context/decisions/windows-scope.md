@@ -6,7 +6,7 @@ Status: accepted 2026-12-15 (WI-0011 brainstorming).
 
 WI-0011 lands the four substrate legs (capture/input/input-events/Ax)
 **and** un-gates `run`, `bar`, overlay, and session-shell code paths for
-Windows. `oxdive.exe` must build and function on the host.
+Windows. `oxkite.exe` must build and function on the host.
 
 ## Rationale
 

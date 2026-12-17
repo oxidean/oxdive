@@ -18,11 +18,11 @@ provider-spi,os-strategy,ci-and-lint}.md`. Analysis trail:
 
 ## Scope — in
 
-1. **`crates/oxdive-core/`** — new lib crate carrying the full contract
+1. **`crates/oxkite-core/`** — new lib crate carrying the full contract
    surface (below). Deps limited to: `serde`, `serde_json`, `schemars`,
    `tokio` (sync features), `async-trait`, `thiserror`, `bytes`. No
    OS-specific or UI deps. `#![warn(missing_docs)]`.
-2. **`crates/oxdive/` (bin) restructure** — `src/` gains module skeletons:
+2. **`crates/oxkite/` (bin) restructure** — `src/` gains module skeletons:
    `computer/mod.rs`, `provider/mod.rs`, `ui/mod.rs`, `mcp/mod.rs` —
    doc-comment stubs (contents land in their own WIs); existing GPUI
    placeholder moves under `ui/`; `main.rs` becomes wiring only.
@@ -32,7 +32,7 @@ provider-spi,os-strategy,ci-and-lint}.md`. Analysis trail:
 4. **Lint/config files** — `deny.toml` (Apache-2.0 license policy,
    advisories, dupes=warn), `.gitattributes` (`*.rs text eol=lf`).
    `rustfmt.toml`/`clippy.toml` only if needed — defaults preferred.
-5. **`FakeComputer`** in `oxdive-core` behind `test-support` feature.
+5. **`FakeComputer`** in `oxkite-core` behind `test-support` feature.
 
 ## Scope — out (explicit non-goals)
 
@@ -47,7 +47,7 @@ provider-spi,os-strategy,ci-and-lint}.md`. Analysis trail:
 
 ## Contracts
 
-### Action schema (`oxdive-core::action`)
+### Action schema (`oxkite-core::action`)
 
 ```rust
 pub struct ActionBatch { pub schema_version: u32, pub actions: Vec<Action> }
@@ -88,7 +88,7 @@ variants; `request_permission` is always consequential; annotate/observ-
 ation are not). `schemars::JsonSchema` on all types; an emitted schema
 test asserts the JSON-schema shape matches `oneOf` + required fields.
 
-### Computer (`oxdive-core::computer`)
+### Computer (`oxkite-core::computer`)
 
 ```rust
 #[async_trait] pub trait Computer: Send + Sync {
@@ -109,7 +109,7 @@ pub struct ComputerCaps { capture: bool, input_pointer: bool,
     input_keyboard: bool, ax: bool, overlay: bool, global_hotkey: bool }
 ```
 
-### Provider (`oxdive-core::provider`)
+### Provider (`oxkite-core::provider`)
 
 ```rust
 #[async_trait] pub trait Provider: Send + Sync {
@@ -130,7 +130,7 @@ pub enum Event { Chunk(String), ActionBatch(ActionBatch),
 coalescing policy on the producer side — the compat loop coalesces
 `Chunk`s and drops stale `Frame` payloads only, never actions).
 
-### Errors (`oxdive-core::Error`)
+### Errors (`oxkite-core::Error`)
 
 ```rust
 #[derive(Debug, thiserror::Error)]
@@ -143,7 +143,7 @@ One crate-level error type shared by every contract surface — adapters
 map their native errors into the matching variant; `Other` keeps the
 door open without widening the enum.
 
-### Executor (`oxdive-core::executor`)
+### Executor (`oxkite-core::executor`)
 
 ```rust
 pub struct Executor<C: Computer, O: Overlay> { computer: C, overlay: O }
@@ -188,10 +188,10 @@ gate consumes this signal; no review UX exists yet).
       `cargo fmt --check` clean.
 - [ ] `cargo deny check` runs (waivers listed in deny.toml are the only
       violations allowed).
-- [ ] `cargo tree -p oxdive-core` contains no `gpui`, `xcap`, `enigo`,
+- [ ] `cargo tree -p oxkite-core` contains no `gpui`, `xcap`, `enigo`,
       `agent-client-protocol`, `rmcp`, `uiautomation`, `atspi`,
       `wl-cast`, `ashpd`, `cpal`, `rdev`.
-- [ ] `cargo doc -p oxdive-core` no missing-docs warnings on public API.
+- [ ] `cargo doc -p oxkite-core` no missing-docs warnings on public API.
 - [ ] `schemars` emission test: `Action`'s JSON-schema is `oneOf` with
       `action` discriminator and required per-variant fields.
 - [ ] `.github/workflows/ci.yml` exists with: ubuntu leg running the
@@ -199,7 +199,7 @@ gate consumes this signal; no review UX exists yet).
       documented comment where a target can't resolve from Linux);
       `kunobi-ninja/kache-action@v1`; sysdeps install incl. clang.
 - [ ] Bin module skeletons exist with doc comments; `main.rs` wires only.
-- [ ] `oxdive` bin still compiles+runs (`cargo run` shows the existing
+- [ ] `oxkite` bin still compiles+runs (`cargo run` shows the existing
       GPUI placeholder or a stubbed non-GUI head on headless envs —
       choose whichever CI can execute).
 - [ ] Zero AI attribution on all committed surfaces (repo rule).

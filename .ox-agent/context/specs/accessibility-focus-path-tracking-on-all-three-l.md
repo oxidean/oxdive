@@ -74,8 +74,8 @@ Governing ADRs: `focus-path-encoding`, `atspi-focus-strategy`,
 5. [VERIFIED] No regression: `tree()` return shape, node contents, and timing
    bounds unchanged apart from the new field.
 6. [VERIFIED] `cargo test` green on all suites; fmt/clippy/deny/doc clean;
-   `cargo check -p oxdive --target x86_64-pc-windows-msvc` clean;
+   `cargo check -p oxkite --target x86_64-pc-windows-msvc` clean;
    `cargo check` cfg(macos) validated via CI leg.
-7. [VERIFIED] Live evidence (local): `oxdive` observe on this WSL host shows
+7. [VERIFIED] Live evidence (local): `oxkite` observe on this WSL host shows
    `focus_path` degrading honestly (no a11y bus → `None` + warning or
    silent field, per contract 2) — not a crash.

@@ -78,4 +78,4 @@ dialect (template seam only), multi-monitor grounding beyond primary.
 - [x] 7. `--provider gui-model` end-to-end against wiremock: prompt →
       frame img part present + batch emitted + results fed back.
 - [x] 8. Full gate sweep: fmt, clippy `-D warnings`, workspace tests,
-      deny, doc, oxdive-core windows check.
+      deny, doc, oxkite-core windows check.

@@ -1,11 +1,11 @@
 # WI-0008 spec — ACP provider + MCP computer-tools server
 
 covers:
-  - crates/oxdive/src/provider/acp.rs
-  - crates/oxdive/src/mcp/mod.rs
-  - crates/oxdive/src/provider/mod.rs
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/Cargo.toml
+  - crates/oxkite/src/provider/acp.rs
+  - crates/oxkite/src/mcp/mod.rs
+  - crates/oxkite/src/provider/mod.rs
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/Cargo.toml
 
 ## Intent
 
@@ -17,7 +17,7 @@ Two deliverables (ADRs: `acp-registry`, `acp-event-mapping`,
    `copilot --acp`, `opencode acp`) or a custom command via
    `--set acp_command=…`, and drives it over ACP **v1** JSON-RPC stdio
    (`agent-client-protocol` 5.9, `process`+`stdio` features).
-2. **`oxdive mcp-serve`** — MCP stdio server (rmcp) exposing the
+2. **`oxkite mcp-serve`** — MCP stdio server (rmcp) exposing the
    canonical `computer` tool + `screenshot`/`ax_tree` sidecars; spawned
    by the agent via `session/new`'s `mcpServers`, executing through the
    shared `Executor`+`SafetyGate`+`LinuxComputer`.
@@ -30,10 +30,10 @@ Two deliverables (ADRs: `acp-registry`, `acp-event-mapping`,
    `--set acp_args` (comma list), `--set acp_env.<K>=<V>` overrides/
    extension.
 2. **`AcpProvider.start(cfg)`**: builds `AcpAgentConfig`, spawns via
-   `Client.v1().name("oxdive").connect_with(Stdio…)` →
+   `Client.v1().name("oxkite").connect_with(Stdio…)` →
    `InitializeRequest(ProtocolVersion::V1)` → session via
    `build_session_cwd()`/`NewSessionRequest` carrying
-   `mcpServers: [oxdive-mcp stdio descriptor]` when
+   `mcpServers: [oxkite-mcp stdio descriptor]` when
    `extra["mcp_tools"] != false` (default on).
    Client capabilities advertise **no fs, no terminal** — agents
    requiring them fail `session/new` with their own error.
@@ -54,7 +54,7 @@ Two deliverables (ADRs: `acp-registry`, `acp-event-mapping`,
    plan → `Chunk`; `session/request_permission` → `Event::Permission`-
    style UI review → respond selected option; turn end → `Status`;
    protocol errors → `Error`.
-5. **`oxdive mcp-serve`** (subcommand in `main.rs`): rmcp stdio server,
+5. **`oxkite mcp-serve`** (subcommand in `main.rs`): rmcp stdio server,
    three tools — `computer{actions:[…]}` (canonical batch, executes via
    `Executor::run_batch` + `GateRunner::process`), `screenshot` (PNG
    Image content), `ax_tree` (bounded digest). Owns its own
@@ -86,14 +86,14 @@ Two deliverables (ADRs: `acp-registry`, `acp-event-mapping`,
 - [x] `acp:devin`/`acp:hermes`/etc. resolve through the table; `acp`
         bare errors listing names; `--set acp_command` override works.
 - [x] `Client.v1` handshake + `session/new` sent with `mcpServers`
-        descriptor for `oxdive mcp-serve` + no fs/terminal caps.
+        descriptor for `oxkite mcp-serve` + no fs/terminal caps.
 - [x] `session/update` kinds map per ADR (unit-tested on canned
         notification values).
 - [x] `session/request_permission` surfaces through `Event::Permission`
         path → selection returned.
 - [x] `prompt` sends text block; `steer` path implemented + documented;
         `cancel` sends `session/cancel`.
-- [x] `oxdive mcp-serve` serves `computer`+`screenshot`+`ax_tree` over
+- [x] `oxkite mcp-serve` serves `computer`+`screenshot`+`ax_tree` over
         stdio (rmcp); `computer` executes through `Executor`+gate;
         overlay ops return the delegated-mode error.
 - [x] `mcp_review=deny` fails consequential closed; `elicit` issues
@@ -101,7 +101,7 @@ Two deliverables (ADRs: `acp-registry`, `acp-event-mapping`,
 - [x] Tests: registry table, update-mapping, tool-schema generation,
         gate wiring in mcp-serve (FakeComputer-level where possible).
 - [x] `cargo test --workspace` green; clippy `-D warnings`; fmt; deny;
-        doc; windows `oxdive-core` check.
-- [ ] Env-gated live smoke (`OXDIVE_ACP_AGENT` points at a real agent
+        doc; windows `oxkite-core` check.
+- [ ] Env-gated live smoke (`OXKITE_ACP_AGENT` points at a real agent
         binary): spawn → session/new → prompt → chunked reply —
         `#[ignore]` + documented.

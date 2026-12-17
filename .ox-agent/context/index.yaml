@@ -1,5 +1,5 @@
 schema_version: 1
-generated_at: "2026-12-16T15:39:53Z"
+generated_at: "2026-12-17T11:57:11Z"
 files:
     - path: context/decisions/acp-event-mapping.md
       sha256: 455eece37ffd3ec4fe2c034180f7401b11e7bd995492cb7ade87b62cc4dbefc7
@@ -129,6 +129,10 @@ files:
       sha256: 4ea092f00b9cba1e5e3ab54a9cbc6d8f5536a4008fbc1af058df0530993da502
       bytes: 1069
       kind: decision
+    - path: context/decisions/env-prefix-hard-rename.md
+      sha256: 22be9e758590d55a10f50d74d993560dc8b69ef5ee0ee493d0e8d20be358da61
+      bytes: 689
+      kind: decision
     - path: context/decisions/executor-dispatch.md
       sha256: 5909aec5bb26c298f482c7920a22ecac005a5019f7c9e73bb0bc5b4331d41f6f
       bytes: 2720
@@ -196,6 +200,10 @@ files:
     - path: context/decisions/jsonprompt-schema-enumeration.md
       sha256: 79623b40880b8c254f416a991fa8017f35f789fa6e7b40e21e2e776e922c3043
       bytes: 1058
+      kind: decision
+    - path: context/decisions/kite-mark-language.md
+      sha256: 4cbab17aaf00dc780495481b10b657cf3bf93423ca64258355ba46802d348cd8
+      bytes: 956
       kind: decision
     - path: context/decisions/language-and-ui.md
       sha256: 75941af681bc9aa163c7fefdfa335f4bfbfc1dacdfa84618e4fd5e03be32a871
@@ -265,6 +273,10 @@ files:
       sha256: 6f1c014b6759faa3c716d07c7b17b45769fcfc547e1413f783604d3da4d8933d
       bytes: 1311
       kind: decision
+    - path: context/decisions/oxkite-naming-canon.md
+      sha256: e0ba19f0ded1a1508d34033f5c515e74586eb300ac0b2aa2002dcb66ba79a59d
+      bytes: 959
+      kind: decision
     - path: context/decisions/packaging-engine.md
       sha256: 8d576b15093cbcadda6131317e08793ed7419de80af086cc9e8374bf29144527
       bytes: 1983
@@ -288,6 +300,10 @@ files:
     - path: context/decisions/provider-spi.md
       sha256: 1c2197f5f1840d2c57e03a810675fb3e47d92195f9a0625a43d02fd2c9b504be
       bytes: 2949
+      kind: decision
+    - path: context/decisions/rebrand-ordering.md
+      sha256: 9c3d6ffc6342fcd1d613853168b74e52703207ba70b41aebd27fb1a0aa273885
+      bytes: 1138
       kind: decision
     - path: context/decisions/release-signing-posture.md
       sha256: d900e659ee7caf78f8890955f6115b36edbfdcc81936192159bd719275ebae02
@@ -418,23 +434,23 @@ files:
       bytes: 4465
       kind: spec
       covers:
-        - crates/oxdive-core/src/safety/**
-        - crates/oxdive-core/src/lib.rs
-        - crates/oxdive/src/computer/mod.rs
-        - crates/oxdive/src/computer/linux/mod.rs
-        - crates/oxdive/src/computer/linux/x11.rs
-        - crates/oxdive/src/computer/linux/portal.rs
-        - crates/oxdive/src/computer/linux/wayland_wlr.rs
-        - crates/oxdive/tests/**
+        - crates/oxkite-core/src/safety/**
+        - crates/oxkite-core/src/lib.rs
+        - crates/oxkite/src/computer/mod.rs
+        - crates/oxkite/src/computer/linux/mod.rs
+        - crates/oxkite/src/computer/linux/x11.rs
+        - crates/oxkite/src/computer/linux/portal.rs
+        - crates/oxkite/src/computer/linux/wayland_wlr.rs
+        - crates/oxkite/tests/**
     - path: context/specs/ci-e2e-suite-scripted-session-loop-live-model-le.md
       sha256: 81274ce5a714e99f55372387752df3a3ef67407fa444f341f50ce54bd2ec1a82
       bytes: 7843
       kind: spec
       covers:
-        - crates/oxdive/src/testkit.rs
-        - crates/oxdive/src/e2e.rs
-        - crates/oxdive/src/session.rs
-        - crates/oxdive/src/main.rs
+        - crates/oxkite/src/testkit.rs
+        - crates/oxkite/src/e2e.rs
+        - crates/oxkite/src/session.rs
+        - crates/oxkite/src/main.rs
         - .github/workflows/ci.yml
         - .ox-agent/context/standards/tech-stack.md
     - path: context/specs/compat-jsonprompt-schema-communication-and-done.md
@@ -450,8 +466,8 @@ files:
       bytes: 5083
       kind: spec
       covers:
-        - crates/oxdive/src/computer/**
-        - crates/oxdive/Cargo.toml
+        - crates/oxkite/src/computer/**
+        - crates/oxkite/Cargo.toml
         - .github/workflows/ci.yml
     - path: context/specs/computer-substrate-on-macos.md
       sha256: 24f77539bce040607e69d20072756c888119032d34a6d8144c0e76fb8a00010c
@@ -462,26 +478,26 @@ files:
       bytes: 7135
       kind: spec
       covers:
-        - crates/oxdive/src/computer/mod.rs
-        - crates/oxdive/src/computer/rdev_events.rs
-        - crates/oxdive/src/computer/linux/x11.rs
-        - crates/oxdive/src/computer/windows/**
-        - crates/oxdive/src/ui/overlay/**
-        - crates/oxdive/src/ui/bar/**
-        - crates/oxdive/src/ui/mod.rs
-        - crates/oxdive/src/voice/**
-        - crates/oxdive/src/main.rs
-        - crates/oxdive/Cargo.toml
+        - crates/oxkite/src/computer/mod.rs
+        - crates/oxkite/src/computer/rdev_events.rs
+        - crates/oxkite/src/computer/linux/x11.rs
+        - crates/oxkite/src/computer/windows/**
+        - crates/oxkite/src/ui/overlay/**
+        - crates/oxkite/src/ui/bar/**
+        - crates/oxkite/src/ui/mod.rs
+        - crates/oxkite/src/voice/**
+        - crates/oxkite/src/main.rs
+        - crates/oxkite/Cargo.toml
         - .github/workflows/ci.yml
     - path: context/specs/devin-cloud-delegated-sessions.md
       sha256: f9e030c7dfbb1638b2abf15f0281ee954fe703f1c22081b50d904182280b2676
       bytes: 5948
       kind: spec
       covers:
-        - crates/oxdive/src/provider/devin_cloud.rs
-        - crates/oxdive/src/provider/mod.rs
-        - crates/oxdive/src/main.rs
-        - crates/oxdive/src/provider/devin_cloud.rs (impl + inline wiremock tests)
+        - crates/oxkite/src/provider/devin_cloud.rs
+        - crates/oxkite/src/provider/mod.rs
+        - crates/oxkite/src/main.rs
+        - crates/oxkite/src/provider/devin_cloud.rs (impl + inline wiremock tests)
     - path: context/specs/floating-bar-ui-summon-prompt-field-session-view.md
       sha256: d3aa3cce30cca7d0fb6a7d5ff3f85150f75e7db8cfc8a6e8d2756b24a0858418
       bytes: 4960
@@ -516,36 +532,36 @@ files:
       bytes: 8118
       kind: spec
       covers:
-        - crates/oxdive-core/src/provider.rs
-        - crates/oxdive/src/provider/**
-        - crates/oxdive/src/session.rs
-        - crates/oxdive/src/main.rs
-        - crates/oxdive/Cargo.toml
+        - crates/oxkite-core/src/provider.rs
+        - crates/oxkite/src/provider/**
+        - crates/oxkite/src/session.rs
+        - crates/oxkite/src/main.rs
+        - crates/oxkite/Cargo.toml
         - .ox-agent/context/research/providers.md
     - path: context/specs/overlay-annotations-agent-cursor-indicator.md
       sha256: 10fde4a1004353162f6cf6baa9ab4ae0e85ff876b01907f1cd2e6852126e1a16
       bytes: 5075
       kind: spec
       covers:
-        - crates/oxdive/src/ui/**
-        - crates/oxdive/src/main.rs
-        - crates/oxdive/Cargo.toml
+        - crates/oxkite/src/ui/**
+        - crates/oxkite/src/main.rs
+        - crates/oxkite/Cargo.toml
         - Cargo.toml
     - path: context/specs/packaging-goreleaser-nfpm-pkgbuild-aur-signing-n.md
-      sha256: a0ac15ec4d7deca6d940f003779e5a6eb6ec789ec3997f3019e40f2cd5f1085b
-      bytes: 5849
+      sha256: 693035c7fa3397a249d97e454df9c61360a80bb8f65868952f2143e162447d3e
+      bytes: 6031
       kind: spec
       covers:
         - packaging/**
         - .github/workflows/release.yml
-        - crates/oxdive/src/main.rs
-        - crates/oxdive/src/doctor.rs
-        - crates/oxdive/src/ui/bar/**
+        - crates/oxkite/src/main.rs
+        - crates/oxkite/src/doctor.rs
+        - crates/oxkite/src/ui/bar/**
         - docs/release-secrets.md
         - packaging/gen-icons.sh
-    - path: context/specs/packaging-source-build-oxdive-pkgbuild.md
-      sha256: 65f8dbcab381fe6d9ecdfabfedb4f70295505d041a547650baf804ae170b5858
-      bytes: 1399
+    - path: context/specs/packaging-source-build-oxkite-pkgbuild.md
+      sha256: 0fec643540e9d3ff1470395437f1ebc5bafe7484934069fc31ce46faf80b484a
+      bytes: 1491
       kind: spec
     - path: context/specs/perception-screenshot-and-cursor-position-return.md
       sha256: 33a1e0beddb9cf7735c44343f4abaa6d987bea5b7093d0b4bafbe61849a97b9a
@@ -564,14 +580,14 @@ files:
       bytes: 5003
       kind: spec
       covers:
-        - crates/oxdive/src/session.rs
-        - crates/oxdive/src/session_input.rs
-        - crates/oxdive/src/memory.rs
-        - crates/oxdive/src/instructions.rs
-        - crates/oxdive/src/main.rs
-        - crates/oxdive/src/ui/bar/shell.rs
-        - crates/oxdive/src/provider/compat/mod.rs
-        - crates/oxdive/src/provider/devin_cloud.rs
+        - crates/oxkite/src/session.rs
+        - crates/oxkite/src/session_input.rs
+        - crates/oxkite/src/memory.rs
+        - crates/oxkite/src/instructions.rs
+        - crates/oxkite/src/main.rs
+        - crates/oxkite/src/ui/bar/shell.rs
+        - crates/oxkite/src/provider/compat/mod.rs
+        - crates/oxkite/src/provider/devin_cloud.rs
     - path: context/specs/session-post-actuation-result-visibility-before.md
       sha256: 414c2f32316b67836d97ef7cfa001e7e62ecd7e100f3098d22794dbe0668e884
       bytes: 1222

@@ -14,8 +14,8 @@
 4. ✅ `LocalWhisper` (`whisper-rs`, optional dep + `voice-local`
    feature): `new(model_path)` errs if file missing; `push` buffers;
    `finish` runs `full()` on 16k mono f32 → `Final`. Non-feature
-   build + `OXDIVE_VOICE_ENGINE=whisper` → `Unsupported` with rebuild
-   hint. `OXDIVE_VOICE_WHISPER_MODEL` supplies the path.
+   build + `OXKITE_VOICE_ENGINE=whisper` → `Unsupported` with rebuild
+   hint. `OXKITE_VOICE_WHISPER_MODEL` supplies the path.
 
 ## ACs
 1. Hermetic tracker tests: hold fires release on trigger release AND

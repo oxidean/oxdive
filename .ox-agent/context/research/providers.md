@@ -26,7 +26,7 @@ Agent Client Protocol: JSON-RPC 2.0 over stdio, agent spawned as subprocess. Cli
 - **Rust SDK:** official `agent-client-protocol` crate (zed-industries, already a declared dep for WI-0008) — typed ACP v1 wire over stdio. Pin to **v1 wire** — v2 unstable.
 - **`devin acp`:** local process, cloud brain — auth via `WINDSURF_API_KEY`/`devin auth login`, flags `--agent-type`, `--model`.
 - **`hermes acp`:** NousResearch/hermes-agent `acp_adapter/`; honors `mcpServers` from `session/new`.
-- **Key move:** ship OxDive's computer tools as an **MCP server** → pass via `mcpServers` in `session/new` → any ACP agent gains click/type/screenshot without custom glue. This is the delegated-agent path.
+- **Key move:** ship oxkite's computer tools as an **MCP server** → pass via `mcpServers` in `session/new` → any ACP agent gains click/type/screenshot without custom glue. This is the delegated-agent path.
 
 ### 2. OpenAI-compatible tool-loop (the "local driver" loop — SkyDive's actual shape)
 
@@ -42,7 +42,7 @@ UI-TARS-2/-1.5 (vLLM-servable, Apache-2.0), OpenCUA (OSWorld-Verified SOTA but c
 
 ### 4. Devin Cloud REST (true delegation)
 
-`POST /v3/organizations/{org}/sessions` {prompt, repos, max_acu_limit, structured_output_schema} → poll `GET …/sessions/{id}/messages` (no streaming; backoff poll → synthesize Events). `POST …/messages` steers (auto-resumes suspended). Auth: `Bearer cog_…`. For "take over my desktop" use, Devin Cloud drives its own machine — the useful OxDive mode is task delegation + status surfacing in the bar.
+`POST /v3/organizations/{org}/sessions` {prompt, repos, max_acu_limit, structured_output_schema} → poll `GET …/sessions/{id}/messages` (no streaming; backoff poll → synthesize Events). `POST …/messages` steers (auto-resumes suspended). Auth: `Bearer cog_…`. For "take over my desktop" use, Devin Cloud drives its own machine — the useful oxkite mode is task delegation + status surfacing in the bar.
 
 ## Canonical action protocol (our `computer.commands`)
 

@@ -6,7 +6,7 @@ identity so session grants are actually app-scoped.
 
 ## Contract
 
-### `Computer::focused_app()` (oxdive-core/computer.rs)
+### `Computer::focused_app()` (oxkite-core/computer.rs)
 ```rust
 /// Best-effort focused-application identity for safety-grant keying
 /// (`focused-app-*` ADRs). Lowercased platform app name; `None` when
@@ -68,14 +68,14 @@ review (cheap, honest; no UiSink change).
    harmlessly (no focused app on that bus).
 
 ## Files
-- `crates/oxdive-core/src/computer.rs` — trait method + doc.
-- `crates/oxdive/src/computer/linux/atspi.rs` — impl.
-- `crates/oxdive/src/computer/linux/mod.rs` — LinuxComputer wiring.
-- `crates/oxdive/src/computer/windows/uia.rs`, `windows/mod.rs` —
+- `crates/oxkite-core/src/computer.rs` — trait method + doc.
+- `crates/oxkite/src/computer/linux/atspi.rs` — impl.
+- `crates/oxkite/src/computer/linux/mod.rs` — LinuxComputer wiring.
+- `crates/oxkite/src/computer/windows/uia.rs`, `windows/mod.rs` —
   impl + wiring.
-- `crates/oxdive/src/computer/macos/ax.rs`, `macos/mod.rs` —
+- `crates/oxkite/src/computer/macos/ax.rs`, `macos/mod.rs` —
   impl + wiring.
-- `crates/oxdive/src/session.rs` — identity sourcing + approve
+- `crates/oxkite/src/session.rs` — identity sourcing + approve
   semantics.
-- `crates/oxdive-core/src/safety/mod.rs` or tests — approve-once
+- `crates/oxkite-core/src/safety/mod.rs` or tests — approve-once
   semantics test (gate-level, no session needed).

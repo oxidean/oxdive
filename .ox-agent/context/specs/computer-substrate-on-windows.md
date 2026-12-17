@@ -1,15 +1,15 @@
 ---
 covers:
-  - crates/oxdive/src/computer/mod.rs
-  - crates/oxdive/src/computer/rdev_events.rs
-  - crates/oxdive/src/computer/linux/x11.rs
-  - crates/oxdive/src/computer/windows/**
-  - crates/oxdive/src/ui/overlay/**
-  - crates/oxdive/src/ui/bar/**
-  - crates/oxdive/src/ui/mod.rs
-  - crates/oxdive/src/voice/**
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/Cargo.toml
+  - crates/oxkite/src/computer/mod.rs
+  - crates/oxkite/src/computer/rdev_events.rs
+  - crates/oxkite/src/computer/linux/x11.rs
+  - crates/oxkite/src/computer/windows/**
+  - crates/oxkite/src/ui/overlay/**
+  - crates/oxkite/src/ui/bar/**
+  - crates/oxkite/src/ui/mod.rs
+  - crates/oxkite/src/voice/**
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/Cargo.toml
   - .github/workflows/ci.yml
 ---
 
@@ -19,7 +19,7 @@ covers:
 
 Port the vertical slice to Windows: a `WindowsComputer` composing the
 same four optional legs behind `ComputerCaps`, plus un-gating the
-bar/overlay/session-shell so `oxdive.exe` builds and runs on the host.
+bar/overlay/session-shell so `oxkite.exe` builds and runs on the host.
 Mirrors the `computer-substrate-on-linux` spec of record; where this spec
 and that one disagree, the differences are deliberate (documented below).
 
@@ -99,16 +99,16 @@ clamping of resolved globals to `>= 0` anywhere.
   workspace; `cargo xwin clippy` zero warnings.
 - Native gate on the host: `cargo.exe check`, `cargo.exe test`,
   `cargo.exe build` for the workspace via `powershell.exe` interop in a
-  Windows-side checkout (`C:\Users\Jesse\oxdive-build`, robocopy-synced
+  Windows-side checkout (`C:\Users\Jesse\oxkite-build`, robocopy-synced
   from the WSL worktree — UNC paths break build scripts).
-- Display-gated tests reuse `OXDIVE_TEST_DISPLAY`; the Windows run
+- Display-gated tests reuse `OXKITE_TEST_DISPLAY`; the Windows run
   touches the live desktop so tests are non-invasive only
-  (capture/construct/window probes). A separate `OXDIVE_TEST_INJECT`
+  (capture/construct/window probes). A separate `OXKITE_TEST_INJECT`
   flag gates any real input-injection test; not part of the default gate.
 - `ci.yml`: new `windows-latest` job — `cargo check` + `clippy
   --workspace -- -D warnings` + `cargo test --workspace` (display-gated
   tests skip headless). Existing `check-windows` ubuntu cross-check leg
-  stays for `oxdive-core`.
+  stays for `oxkite-core`.
 
 ### 6. Deliberate deltas vs the Linux spec
 
@@ -124,14 +124,14 @@ clamping of resolved globals to `>= 0` anywhere.
 1. `cargo xwin check --workspace --target x86_64-pc-windows-msvc` exits 0.
 2. Native `cargo.exe check`, `cargo.exe clippy -- -D warnings`,
    `cargo.exe test`, `cargo.exe build` all succeed on the host checkout.
-3. `oxdive.exe mcp-serve` answers `initialize`/`tools/list`/`tools/call`
+3. `oxkite.exe mcp-serve` answers `initialize`/`tools/list`/`tools/call`
    over stdio on Windows.
 4. `overlay-probe` + `bar-probe` subcommands run on the host desktop:
    overlay draws annotations + agent-cursor indicator, bar summons via
    `Chord(0)`, Esc×2 halts (verified by probe self-report, non-invasive).
 5. `Chord(2)` toggles the mic indicator (voice compiles; mic capture
    smoke is manual-only on the host).
-6. Display-gated tests pass with `OXDIVE_TEST_DISPLAY=1` on the host;
+6. Display-gated tests pass with `OXKITE_TEST_DISPLAY=1` on the host;
    they pass-skipped headless on `windows-latest` CI.
 7. All Linux gates stay green: `cargo fmt --check`, `clippy -D warnings`,
    `cargo test --workspace`, `cargo deny check`, `cargo doc` — moved

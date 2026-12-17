@@ -37,10 +37,10 @@ jobs:
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           CRATE=$(cargo metadata --no-deps --format-version 1 \
-            | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(p["version"] for p in m["packages"] if p["name"]=="oxdive"))')
+            | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(p["version"] for p in m["packages"] if p["name"]=="oxkite"))')
           echo "tag version: $V — crate version: $CRATE"
           if [ "$V" != "$CRATE" ]; then
-            echo "::error::tag v$V does not match crates/oxdive version $CRATE — bump Cargo.toml first"
+            echo "::error::tag v$V does not match crates/oxkite version $CRATE — bump Cargo.toml first"
             exit 1
           fi
     outputs:
@@ -64,15 +64,15 @@ jobs:
             libpipewire-0.3-dev libxdo-dev libatspi2.0-0 libatspi2.0-dev \
             libegl-dev libgl-dev libgbm-dev \
             libasound2-dev libdbus-1-dev
-      - run: cargo build --release --locked -p oxdive
+      - run: cargo build --release --locked -p oxkite
       - name: stage + tarball
         run: |
           mkdir -p dist/staged tarball
-          cp target/release/oxdive dist/staged/oxdive
+          cp target/release/oxkite dist/staged/oxkite
           # Flat tarball — install.sh and PKGBUILD both expect the binary at
-          # the archive root ($TMP/oxdive, ${srcdir}/oxdive).
-          cp target/release/oxdive packaging/oxdive.desktop packaging/icon.png LICENSE tarball/
-          tar -czf "dist/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -C tarball .
+          # the archive root ($TMP/oxkite, ${srcdir}/oxkite).
+          cp target/release/oxkite packaging/oxkite.desktop packaging/icon.png LICENSE tarball/
+          tar -czf "dist/oxkite-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -C tarball .
           ls -la dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked -p oxdive
+      - run: cargo build --release --locked -p oxkite
       - name: sign (only when cert creds exist — release-signing-posture ADR)
         if: env.WINDOWS_CERT_PFX != ''
         shell: pwsh
@@ -99,7 +99,7 @@ jobs:
           if (-not $st) { throw "signtool.exe not found under Windows Kits" }
           [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
           try {
-            & $st.FullName sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 target/release/oxdive.exe
+            & $st.FullName sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 target/release/oxkite.exe
             if ($LASTEXITCODE -ne 0) { throw "signtool exited $LASTEXITCODE" }
           } finally {
             Remove-Item cert.pfx -ErrorAction SilentlyContinue
@@ -108,7 +108,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path target/release/oxdive.exe, LICENSE -DestinationPath "dist/oxdive-${{ env.VERSION }}-x86_64-pc-windows-msvc.zip"
+          Compress-Archive -Path target/release/oxkite.exe, LICENSE -DestinationPath "dist/oxkite-${{ env.VERSION }}-x86_64-pc-windows-msvc.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-artifacts
@@ -128,11 +128,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked -p oxdive
+      - run: cargo build --release --locked -p oxkite
       # bundle.sh self-selects: Developer ID codesign+notarytool+staple+dmg
       # when the APPLE_* creds exist, else ad-hoc sign + zip.
       - name: bundle + sign + notarize
-        run: bash packaging/macos/bundle.sh target/release/oxdive "$VERSION"
+        run: bash packaging/macos/bundle.sh target/release/oxkite "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-artifacts
@@ -160,10 +160,10 @@ jobs:
       - name: nfpm packages
         run: |
           mkdir -p dist/staged dist/pkg
-          cp dist/incoming/staged/oxdive dist/staged/oxdive
-          RELEASE_ARCH=amd64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p deb -t "dist/pkg/oxdive_${VERSION}_amd64.deb"
-          RELEASE_ARCH=x86_64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p rpm -t "dist/pkg/oxdive-${VERSION}-1.x86_64.rpm"
-          RELEASE_ARCH=x86_64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p archlinux -t "dist/pkg/oxdive-${VERSION}-1-x86_64.pkg.tar.zst"
+          cp dist/incoming/staged/oxkite dist/staged/oxkite
+          RELEASE_ARCH=amd64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p deb -t "dist/pkg/oxkite_${VERSION}_amd64.deb"
+          RELEASE_ARCH=x86_64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p rpm -t "dist/pkg/oxkite-${VERSION}-1.x86_64.rpm"
+          RELEASE_ARCH=x86_64 VERSION=$VERSION nfpm pkg -f packaging/nfpm.yaml -p archlinux -t "dist/pkg/oxkite-${VERSION}-1-x86_64.pkg.tar.zst"
       - name: checksums (+ optional GPG sign)
         run: |
           cp packaging/install.sh packaging/install.ps1 dist/
@@ -179,22 +179,22 @@ jobs:
           fi
       - name: render PKGBUILD
         run: |
-          SHA=$(sha256sum "dist/incoming/oxdive-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" | cut -d' ' -f1)
+          SHA=$(sha256sum "dist/incoming/oxkite-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" | cut -d' ' -f1)
           bash packaging/gen-pkgbuild.sh "$VERSION" "$SHA" dist/aur
       - name: render source-build PKGBUILD
         run: |
           # Tag builds hash the tag tarball; dry-runs hash the dispatched
           # commit's tarball — no tag exists yet on workflow_dispatch.
           if [ "${{ github.ref_type }}" = "tag" ]; then
-            SRC_URL="https://github.com/oxidean/oxdive/archive/refs/tags/v${VERSION}.tar.gz"
+            SRC_URL="https://github.com/oxidean/oxkite/archive/refs/tags/v${VERSION}.tar.gz"
           else
-            SRC_URL="https://github.com/oxidean/oxdive/archive/${{ github.sha }}.tar.gz"
+            SRC_URL="https://github.com/oxidean/oxkite/archive/${{ github.sha }}.tar.gz"
           fi
-          curl -sSfL "$SRC_URL" -o /tmp/oxdive-src.tar.gz
-          SRC_SHA=$(sha256sum /tmp/oxdive-src.tar.gz | cut -d' ' -f1)
+          curl -sSfL "$SRC_URL" -o /tmp/oxkite-src.tar.gz
+          SRC_SHA=$(sha256sum /tmp/oxkite-src.tar.gz | cut -d' ' -f1)
           bash packaging/gen-pkgbuild-src.sh "$VERSION" "$SRC_SHA" dist/aur-src
           # Distinct asset name — both PKGBUILDs would collide as "PKGBUILD".
-          cp dist/aur-src/PKGBUILD "dist/aur-src/oxdive-PKGBUILD"
+          cp dist/aur-src/PKGBUILD "dist/aur-src/oxkite-PKGBUILD"
       - name: publish GitHub Release
         if: github.ref_type == 'tag' && inputs.dry_run != true
         env:
@@ -203,10 +203,10 @@ jobs:
           # Explicit globs — incoming/ contains the staged/ dir which gh
           # would reject (and which must not ship anyway).
           gh release create "v${VERSION}" \
-            --title "oxdive v${VERSION}" \
+            --title "oxkite v${VERSION}" \
             --generate-notes \
             dist/incoming/*.tar.gz dist/incoming/*.zip dist/incoming/*.dmg \
-            dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD dist/aur-src/oxdive-PKGBUILD
+            dist/pkg/* dist/install.* dist/checksums.txt* dist/aur/PKGBUILD dist/aur-src/oxkite-PKGBUILD
       - name: dry-run summary
         if: inputs.dry_run == true || github.ref_type != 'tag'
         run: find dist -type f | sort

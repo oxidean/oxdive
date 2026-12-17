@@ -3,7 +3,7 @@
 Status: accepted 2026-12-15. Supersedes the provisional Go choice from the initial PLAN.md draft.
 
 ## Decision
-OxDive is a Rust workspace. The UI framework is **GPUI** (`gpui` + `gpui_platform`).
+oxkite is a Rust workspace. The UI framework is **GPUI** (`gpui` + `gpui_platform`).
 
 ## Rationale
 - **UI is the differentiator.** SkyDive's signature surface is a floating bar plus overlay annotations and indicators. Go's native desktop UI options (Wails webview, Fyne, Gio) are weak for overlay/annotation work; GPUI is purpose-built, GPU-accelerated, ships on macOS/Windows/Linux/WASM, and Zed's own agent panel is ACP-in-GPUI — our exact integration pattern, with reference source to read.
@@ -17,7 +17,7 @@ OxDive is a Rust workspace. The UI framework is **GPUI** (`gpui` + `gpui_platfor
 - **egui / iced / Tauri** — egui and iced are solid, but GPUI's agent+ACP lineage and overlay polish fit better; Tauri is a webview and re-introduces the JS↔native bridge complexity Wails had.
 
 ## Risks accepted
-- GPUI is pre-1.0 with breaking API churn → pin versions, upgrade deliberately, keep UI behind the `oxdive-ui` boundary.
+- GPUI is pre-1.0 with breaking API churn → pin versions, upgrade deliberately, keep UI behind the `oxkite-ui` boundary.
 - GPUI tracks latest stable Rust → `rust-toolchain.toml` pins `stable`.
 - macOS AX via `xa11y-macos`/objc2 is the least battle-tested leg → WI-0014 carries a spike.
 - Overlay click-through / always-on-top semantics differ per OS → WI-0003 spikes them before the bar UI commits.

@@ -9,11 +9,11 @@
     <string>MacOSX</string>
   </array>
   <key>CFBundleName</key>
-  <string>Oxdive</string>
+  <string>Oxkite</string>
   <key>CFBundleDisplayName</key>
-  <string>Oxdive</string>
+  <string>Oxkite</string>
   <key>CFBundleIdentifier</key>
-  <string>dev.oxidean.oxdive</string>
+  <string>dev.oxidean.oxkite</string>
   <key>CFBundleVersion</key>
   <string>${VERSION}</string>
   <key>CFBundleShortVersionString</key>
@@ -21,7 +21,7 @@
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
-  <string>oxdive</string>
+  <string>oxkite</string>
   <key>CFBundleIconFile</key>
   <string>icon</string>
   <key>LSMinimumSystemVersion</key>
@@ -32,8 +32,8 @@
        string is absent. Screen Recording/Accessibility/Input Monitoring
        have no usage-string keys — macOS prompts are system-generated. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>Oxdive uses the microphone for voice prompts when voice mode is enabled.</string>
+  <string>Oxkite uses the microphone for voice prompts when voice mode is enabled.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Oxdive sends synthetic input events as part of computer-use automation.</string>
+  <string>Oxkite sends synthetic input events as part of computer-use automation.</string>
 </dict>
 </plist>

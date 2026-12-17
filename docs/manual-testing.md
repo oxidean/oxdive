@@ -7,7 +7,7 @@ real permissions, real models.
 ## Build / install
 
 ```sh
-cargo build --release -p oxdive        # binary: target/release/oxdive
+cargo build --release -p oxkite        # binary: target/release/oxkite
 ```
 
 Or install from a release asset (after v0.1.0): tarball + `install.sh`,
@@ -17,8 +17,8 @@ through `makepkg -si`.
 ## Preflight (all OSes)
 
 ```sh
-OXDIVE_PROBE=1 oxdive   # prints detected substrate caps as JSON, exits
-oxdive doctor           # per-cap rows + remediation hints; nonzero when a
+OXKITE_PROBE=1 oxkite   # prints detected substrate caps as JSON, exits
+oxkite doctor           # per-cap rows + remediation hints; nonzero when a
                         # critical cap is missing
 ```
 
@@ -27,7 +27,7 @@ oxdive doctor           # per-cap rows + remediation hints; nonzero when a
 Point at any OpenAI-compatible endpoint (Ollama, Ninfer, LiteLLM, vLLM):
 
 ```sh
-oxdive run --base-url http://127.0.0.1:64090/v1 --model <model-id> \
+oxkite run --base-url http://127.0.0.1:64090/v1 --model <model-id> \
   "describe the focused window, then done"
 ```
 
@@ -40,7 +40,7 @@ framebuffer the model sees a `[warnings]` degrade line instead of silence.
 Actuation check:
 
 ```sh
-oxdive run --base-url ... --model ... \
+oxkite run --base-url ... --model ... \
   'emit exactly this batch: [{"action":"move","x":200,"y":200},
    {"action":"done","summary":"moved"}]'
 ```
@@ -48,14 +48,14 @@ oxdive run --base-url ... --model ... \
 Approve at `[review]`; the pointer should physically land at (200,200).
 
 Provider variants: `--provider acp:<name>` drives `devin acp` / `hermes acp` /
-codex / claude (`OXDIVE_ACP_AGENT` overrides the binary); `--provider
+codex / claude (`OXKITE_ACP_AGENT` overrides the binary); `--provider
 devin-cloud --org <id> [--repo <full/name>]` delegates to Devin Cloud
 (`DEVIN_API_KEY`).
 
 ## Bar (GUI)
 
 ```sh
-oxdive                  # launches the floating bar, stays resident
+oxkite                  # launches the floating bar, stays resident
 ```
 
 - `Ctrl+Alt+Space` (macOS: `Cmd+Alt+Space`) — summon/hide the bar
@@ -67,7 +67,7 @@ oxdive                  # launches the floating bar, stays resident
 
 ## macOS-specific
 
-- `oxdive doctor --open` opens the System Settings panes for missing grants
+- `oxkite doctor --open` opens the System Settings panes for missing grants
   (Screen Recording, Accessibility, Input Monitoring)
 - `bash packaging/macos/granted-check.sh` — end-to-end granted-runtime check
   on a real Mac session
@@ -81,10 +81,10 @@ oxdive                  # launches the floating bar, stays resident
 
 ## Voice (optional)
 
-`OXDIVE_VOICE=1 oxdive` — `Ctrl+Alt+V` (`Cmd+Alt+V` on macOS) toggles the mic;
+`OXKITE_VOICE=1 oxkite` — `Ctrl+Alt+V` (`Cmd+Alt+V` on macOS) toggles the mic;
 transcribed speech lands in the prompt field as `🎙 ...` steered text.
-`OXDIVE_VOICE_ENGINE=whisper` + `OXDIVE_VOICE_WHISPER_MODEL=<path>` for local
-STT (default engine posts to `OXDIVE_BASE_URL`).
+`OXKITE_VOICE_ENGINE=whisper` + `OXKITE_VOICE_WHISPER_MODEL=<path>` for local
+STT (default engine posts to `OXKITE_BASE_URL`).
 
 ## Known gaps to expect (not bugs)
 

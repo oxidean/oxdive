@@ -7,8 +7,8 @@ Analysis: `work/active/WI-0010-*/artifacts/brainstorm-instructions.md`.
 
 User-authored standing instructions load from two files, concatenated:
 
-1. `~/.config/oxdive/instructions.md` — global.
-2. `./.oxdive/instructions.md` — repo-local (cwd at launch).
+1. `~/.config/oxkite/instructions.md` — global.
+2. `./.oxkite/instructions.md` — repo-local (cwd at launch).
 
 `resolve_instructions()` concatenates global-then-local (local last =
 natural-language precedence), trims, caps at 16k chars with a

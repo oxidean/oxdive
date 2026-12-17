@@ -16,8 +16,8 @@ the release-event deferral lands).
 - Portal `receive_deactivated` emits `ChordRelease(id)` — same
   semantics on the Wayland leg.
 - `LocalWhisper` = `whisper-rs` OPTIONAL dep + `voice-local` feature;
-  `OXDIVE_VOICE_WHISPER_MODEL` holds the ggml path. Without the
-  feature, `OXDIVE_VOICE_ENGINE=whisper` errors with a rebuild hint.
+  `OXKITE_VOICE_WHISPER_MODEL` holds the ggml path. Without the
+  feature, `OXKITE_VOICE_ENGINE=whisper` errors with a rebuild hint.
 
 ## Rationale
 

@@ -34,7 +34,7 @@ Skydive launched **December 14, 2026** inside the ChatGPT desktop app for macOS 
 
 Screen Recording (see) · Accessibility / "Device Control and Data Access" (act — macOS 27.3 splits into per-app "System & App Protection Override") · Microphone (voice only). All revocable in System Settings → Privacy & Security.
 
-## What to copy vs. improve (for OxDive)
+## What to copy vs. improve (for oxkite)
 
 - **Match:** floating bar + hotkey summon, own cursor, live perception, steerable mid-run, overlay annotations, guide/do modes, Esc×2 stop, custom instructions, consequential-action review gate, two-axis speed control.
 - **Differentiate:** (1) cross-platform from day one; (2) pluggable providers incl. local models (privacy — the #1 HN complaint was whole-desktop cloud video); (3) AX-tree-augmented perception (structured grounding → fewer misclicks, SkyDive's known weakness); (4) open tool/action protocol (their `computer.commands` is private); (5) delegated-agent mode — send the task to a real agent harness (Devin/Hermes) rather than only a direct model loop.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render PKGBUILD.src.template + emit .SRCINFO for the source-build
-# `oxdive` AUR package (source-build-pkgbuild ADR).
+# `oxkite` AUR package (source-build-pkgbuild ADR).
 # Usage: gen-pkgbuild-src.sh <version-no-v> <tag-tarball-sha256> <outdir>
 set -euo pipefail
 VERSION="$1"; SHA256="$2"; OUT="${3:-.}"
@@ -13,11 +13,11 @@ sed -e "s/\${VERSION}/$VERSION/g" -e "s/\${SHA256}/$SHA256/g" \
   PKGBUILD.src.template > "$OUT/PKGBUILD"
 
 cat > "$OUT/.SRCINFO" <<EOF
-pkgbase = oxdive
+pkgbase = oxkite
 	pkgdesc = Cross-platform computer-use agent — hotkey-summoned floating bar driving AI providers over your real screen
 	pkgver = ${VERSION}
 	pkgrel = 1
-	url = https://github.com/oxidean/oxdive
+	url = https://github.com/oxidean/oxkite
 	arch = x86_64
 	license = Apache-2.0
 	depends = fontconfig
@@ -32,12 +32,12 @@ pkgbase = oxdive
 	makedepends = clang
 	makedepends = pkgconf
 	makedepends = libpipewire
-	provides = oxdive
-	conflicts = oxdive-bin
-	source = oxdive-${VERSION}.tar.gz::https://github.com/oxidean/oxdive/archive/refs/tags/v${VERSION}.tar.gz
+	provides = oxkite
+	conflicts = oxkite-bin
+	source = oxkite-${VERSION}.tar.gz::https://github.com/oxidean/oxkite/archive/refs/tags/v${VERSION}.tar.gz
 	sha256sums = ${SHA256}
 
-pkgname = oxdive
+pkgname = oxkite
 EOF
 
 echo "rendered $OUT/PKGBUILD + $OUT/.SRCINFO (v${VERSION}, source-build)"

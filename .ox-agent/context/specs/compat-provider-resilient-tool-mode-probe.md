@@ -1,10 +1,10 @@
 # WI-0017 spec — compat provider: resilient tool-mode probe
 
 covers:
-- crates/oxdive/src/provider/compat/mod.rs
-- crates/oxdive/src/provider/compat/wire.rs
-- crates/oxdive/src/provider/compat/tests.rs
-- crates/oxdive/src/main.rs
+- crates/oxkite/src/provider/compat/mod.rs
+- crates/oxkite/src/provider/compat/wire.rs
+- crates/oxkite/src/provider/compat/tests.rs
+- crates/oxkite/src/main.rs
 - .github/workflows/ci.yml
 
 ## Intent

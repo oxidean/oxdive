@@ -25,7 +25,7 @@ verification hole.
 
 ## Decision
 
-Per-OS native build jobs (`cargo build --release -p oxdive`, same deps/flags as
+Per-OS native build jobs (`cargo build --release -p oxkite`, same deps/flags as
 CI legs) → in-job signing where creds exist → an assemble job runs **nfpm** +
 bundle/zip steps + `gh release` + PKGBUILD→AUR. No GoReleaser, no cargo-dist.
 

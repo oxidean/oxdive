@@ -47,13 +47,13 @@ returns space-separated names on real bridges ("progress bar").
    (predicate is the only check) — code-reviewable.
 4. [VERIFIED] Failure injection: Value calls fail/timeout → `value: None`,
    `walk` returns Ok — verified via degrade chain + gated test.
-5. [VERIFIED] Existing tree tests stay green; `cargo test -p oxdive`,
+5. [VERIFIED] Existing tree tests stay green; `cargo test -p oxkite`,
    clippy `-D warnings`, fmt clean.
-6. [VERIFIED] Live smoke: `oxdive run` session completes (WSLg degrade or
+6. [VERIFIED] Live smoke: `oxkite run` session completes (WSLg degrade or
    populated values on a real session bus).
 
 ## Files
-- `crates/oxdive/src/computer/linux/atspi.rs` — walk integration,
+- `crates/oxkite/src/computer/linux/atspi.rs` — walk integration,
   `value_likely`, `format_value`, tests.
-- `crates/oxdive-core/src/computer.rs` — doc comment only (declare
+- `crates/oxkite-core/src/computer.rs` — doc comment only (declare
   the encoding form).

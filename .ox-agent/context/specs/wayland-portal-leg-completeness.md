@@ -23,5 +23,5 @@ None without). Doc note on `pick_input`: portal legs never report
 5. ✅ Gates: cargo test, clippy, fmt, deny.
 
 ## Files
-`crates/oxdive/src/computer/linux/wayland_wlr.rs`,
-`crates/oxdive/src/computer/linux/mod.rs` (events arm).
+`crates/oxkite/src/computer/linux/wayland_wlr.rs`,
+`crates/oxkite/src/computer/linux/mod.rs` (events arm).

@@ -1,13 +1,13 @@
 ---
 covers:
-  - crates/oxdive-core/src/safety/**
-  - crates/oxdive-core/src/lib.rs
-  - crates/oxdive/src/computer/mod.rs
-  - crates/oxdive/src/computer/linux/mod.rs
-  - crates/oxdive/src/computer/linux/x11.rs
-  - crates/oxdive/src/computer/linux/portal.rs
-  - crates/oxdive/src/computer/linux/wayland_wlr.rs
-  - crates/oxdive/tests/**
+  - crates/oxkite-core/src/safety/**
+  - crates/oxkite-core/src/lib.rs
+  - crates/oxkite/src/computer/mod.rs
+  - crates/oxkite/src/computer/linux/mod.rs
+  - crates/oxkite/src/computer/linux/x11.rs
+  - crates/oxkite/src/computer/linux/portal.rs
+  - crates/oxkite/src/computer/linux/wayland_wlr.rs
+  - crates/oxkite/tests/**
 ---
 # WI-0005 spec — action executor + safety gate
 
@@ -23,7 +23,7 @@ Decisions of record: `safety-gate-placement`, `approval-model`,
 
 ### In
 
-**`oxdive-core` — `src/safety/` module** (deps: serde + tokio only):
+**`oxkite-core` — `src/safety/` module** (deps: serde + tokio only):
 
 - `ActionClass` — `Pointer | Drag | Scroll | Type | Key` (actuation
   classes; `from(&Action)` maps variants, non-actuation → `None`).
@@ -51,7 +51,7 @@ Decisions of record: `safety-gate-placement`, `approval-model`,
   `flag_suspicious(&str) -> Option<InjectionSignal>` — small pattern
   list ("ignore previous instructions", tool-call-shaped strings, etc.).
 
-**`oxdive` bin — `computer/` substrate:**
+**`oxkite` bin — `computer/` substrate:**
 
 - `Hotkey` trait → **`InputEvents`**: `listen() ->
   Result<mpsc::Receiver<InputEvent>>`;
@@ -75,7 +75,7 @@ Decisions of record: `safety-gate-placement`, `approval-model`,
 
 ## Acceptance criteria
 
-1. `cargo test -p oxdive-core` covers: decide paths (allow / grant-hit /
+1. `cargo test -p oxkite-core` covers: decide paths (allow / grant-hit /
    needs-user / halted→deny), approve→grant-hit on same class+app,
    deny, takeover-active deferral, `flag_suspicious` positive+negative.
 2. `GateRunner` hermetic test: batch `[click, type(consequential),
@@ -86,7 +86,7 @@ Decisions of record: `safety-gate-placement`, `approval-model`,
    matching `ActuationLog` entry within window emits nothing.
 4. `cargo clippy --workspace --all-targets -- -D warnings`,
    `cargo fmt --check`, `cargo deny check`, `cargo doc` — clean.
-5. `cargo check -p oxdive-core` on windows target still passes
+5. `cargo check -p oxkite-core` on windows target still passes
    (portability invariant — no new OS deps in core).
 6. X11 `input_events()` stream preserves chord behavior — existing
    gated tests still pass under xvfb.

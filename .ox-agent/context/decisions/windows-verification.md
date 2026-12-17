@@ -11,7 +11,7 @@ Verification ladder for Windows code:
 2. **Gate:** native `cargo.exe check|clippy|test|build` on the Windows
    host via `powershell.exe` interop — rustup `stable-x86_64-pc-windows-msvc`
    installed via winget. Build dir: a Windows-side checkout
-   (`C:\Users\Jesse\oxdive-build`, synced via `robocopy` or a file-remote
+   (`C:\Users\Jesse\oxkite-build`, synced via `robocopy` or a file-remote
    clone) because `\\wsl.localhost` UNC paths make cargo slow and can
    break build scripts.
 3. **Smoke:** non-invasive runtime probes (`overlay-probe`, `bar-probe`,
@@ -21,7 +21,7 @@ Verification ladder for Windows code:
 4. **CI:** add a `windows-latest` job (native check/clippy/unit tests;
    display-gated tests skip headless). The existing informational
    `check-windows` cross-check leg stays as a fast-fail for
-   `oxdive-core`.
+   `oxkite-core`.
 
 ## Rationale
 

@@ -1,13 +1,13 @@
 ---
 covers:
-  - crates/oxdive/src/session.rs
-  - crates/oxdive/src/session_input.rs
-  - crates/oxdive/src/memory.rs
-  - crates/oxdive/src/instructions.rs
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/src/ui/bar/shell.rs
-  - crates/oxdive/src/provider/compat/mod.rs
-  - crates/oxdive/src/provider/devin_cloud.rs
+  - crates/oxkite/src/session.rs
+  - crates/oxkite/src/session_input.rs
+  - crates/oxkite/src/memory.rs
+  - crates/oxkite/src/instructions.rs
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/src/ui/bar/shell.rs
+  - crates/oxkite/src/provider/compat/mod.rs
+  - crates/oxkite/src/provider/devin_cloud.rs
 ---
 
 # Spec — WI-0010: session memory + custom instructions + steering polish
@@ -51,8 +51,8 @@ pub struct SessionInput {
 pub fn resolve_instructions(cwd: &Path) -> String;
 ```
 
-- Reads `~/.config/oxdive/instructions.md` then
-  `<cwd>/.oxdive/instructions.md`; concatenates present files with
+- Reads `~/.config/oxkite/instructions.md` then
+  `<cwd>/.oxkite/instructions.md`; concatenates present files with
   `\n\n---\n\n`; trims; caps 16k chars + `… [truncated]` marker.
 - Wired in `run_session_parts`/`shell_cfg` → `extra["instructions"]`
   when non-empty.
@@ -68,7 +68,7 @@ pub struct MemorySink<U: UiSink> { inner: U, w: Option<BufWriter<File>>, .. }
 // wrap(inner, task, provider, model) — infallible; fs failure
 // degrades to inner sink + warn (memory never blocks a run).
 // wrap_at(inner, dir, ...) — test seam (no env mutation).
-pub fn sessions_dir() -> PathBuf;        // ~/.local/share/oxdive/sessions
+pub fn sessions_dir() -> PathBuf;        // ~/.local/share/oxkite/sessions
 pub fn gc_sessions(dir: &Path, keep: usize); // newest-50
 pub fn list_sessions(dir: &Path) -> Vec<SessionMeta>;
 pub fn read_session(dir: &Path, id: &str) -> Option<String>;
@@ -84,8 +84,8 @@ pub fn read_session(dir: &Path, id: &str) -> Option<String>;
 - Wrap point: `run_session_parts` — `MemorySink` tees into the real
   sink (`ConsoleSink` or `BarUiSink`).
 - Dir 0700 / files 0600. GC keeps newest 50 on session open.
-- CLI: `oxdive sessions list` (last 20: id/provider/status/task) +
-  `oxdive sessions show <id>` (transcript, kind-prefixed lines).
+- CLI: `oxkite sessions list` (last 20: id/provider/status/task) +
+  `oxkite sessions show <id>` (transcript, kind-prefixed lines).
 
 ## Acceptance criteria
 
@@ -102,7 +102,7 @@ pub fn read_session(dir: &Path, id: &str) -> Option<String>;
    (wiremock); devin-cloud create `prompt` prepends block.
 - [x] 6. Every session writes `<id>.jsonl` (0700 dir / 0600 file); header +
    event lines + footer on Done/Failed; GC keeps ≤50.
-- [x] 7. `oxdive sessions list` prints recent sessions; `show <id>` dumps the
+- [x] 7. `oxkite sessions list` prints recent sessions; `show <id>` dumps the
    transcript; unknown id → clean error.
 - [x] 8. Memory captures steers + asks + warns (tee sees UiOps).
 - [x] 9. Full gate sweep green: `cargo test --workspace`, `clippy -D warnings`,

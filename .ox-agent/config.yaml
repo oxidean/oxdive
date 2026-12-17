@@ -1,6 +1,6 @@
 schema_version: 1
 project:
-    name: oxdive
+    name: oxkite
     test_command: ""
 workflow:
     default_profile: normal

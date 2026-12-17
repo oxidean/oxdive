@@ -21,7 +21,7 @@ paths when secrets land, without code changes.
   while unsigned** — MSIX refuses install without a trusted signature.
 - **Linux**: packages unsigned; `checksums.txt` signed iff `GPG_PRIVATE_KEY` set.
 - **AUR**: publish iff `AUR_KEY` set; else PKGBUILD emitted as release artifact.
-- `oxdive doctor` reports the binary's signing identity for user verification.
+- `oxkite doctor` reports the binary's signing identity for user verification.
 
 ## Consequences
 

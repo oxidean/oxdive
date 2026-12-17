@@ -4,7 +4,7 @@ Status: accepted 2026-12-15 (WI-0004 specification).
 
 ## Decision
 
-- **One persistent `App`** (bare `oxdive`) hosts the bar window for
+- **One persistent `App`** (bare `oxkite`) hosts the bar window for
   process life; sessions spawn on spawned threads inside it. Overlay
   windows (WI-0003 `open_overlay`) join the same `App` on session
   start.
@@ -18,7 +18,7 @@ Status: accepted 2026-12-15 (WI-0004 specification).
   the field hides. Plain `WindowKind` — the bar is a normal focused
   window, not a layer-shell surface.
 - **Headless bare launch** exits "`bar:false` — no usable display";
-  `oxdive run` covers headless one-shots.
+  `oxkite run` covers headless one-shots.
 
 ## Rationale
 

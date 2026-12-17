@@ -1,8 +1,8 @@
 ---
 covers:
-  - crates/oxdive/src/ui/**
-  - crates/oxdive/src/main.rs
-  - crates/oxdive/Cargo.toml
+  - crates/oxkite/src/ui/**
+  - crates/oxkite/src/main.rs
+  - crates/oxkite/Cargo.toml
   - Cargo.toml
 ---
 

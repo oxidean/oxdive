@@ -1,7 +1,7 @@
 ---
 covers:
-  - crates/oxdive/src/computer/**
-  - crates/oxdive/Cargo.toml
+  - crates/oxkite/src/computer/**
+  - crates/oxkite/Cargo.toml
   - .github/workflows/ci.yml
 ---
 
@@ -14,7 +14,7 @@ contract — this WI implements it, does not change it).
 
 ## Scope — in
 
-1. **`crates/oxdive/src/computer/`** — real module replacing the WI-1 stub:
+1. **`crates/oxkite/src/computer/`** — real module replacing the WI-1 stub:
    - `mod.rs` — `LinuxComputer` ctor + runtime session detection +
      per-leg trait-object composition (linux-backend-org ADR).
    - `linux/x11.rs` — xcap XCB capture (monitor+window), enigo x11rb
@@ -38,7 +38,7 @@ contract — this WI implements it, does not change it).
 3. **Tests** — unit tests for detect/resolve/diff logic (no display
    needed); xvfb+dbus integration test(s) exercising capture+input+ax
    legs on X11; all real-display tests `#[ignore]`-gated behind
-   `OXDIVE_TEST_DISPLAY` env so `cargo test` stays hermetic by default,
+   `OXKITE_TEST_DISPLAY` env so `cargo test` stays hermetic by default,
    with a CI job running them under xvfb.
 4. **CI** — sysdep step gains `xvfb`, `dbus-x11`, `at-spi2-core`,
    `xdotool` (or equivalent test app); a `test-display` step runs the
@@ -58,7 +58,7 @@ contract — this WI implements it, does not change it).
 ## Contracts
 
 ```rust
-// crates/oxdive/src/computer/mod.rs (Linux build)
+// crates/oxkite/src/computer/mod.rs (Linux build)
 pub struct LinuxComputer { /* per-leg Option<Box<dyn ..>> legs */ }
 impl LinuxComputer {
     /// Probe session, build available legs. Never panics on missing
@@ -87,7 +87,7 @@ Semantics:
   `None` fields, never error.
 - Hotkey events stream via a side channel the bin wires in WI-4;
   substrate only exposes `listen()`.
-- Errors use `oxdive_core::Error`; substrate-specific causes become
+- Errors use `oxkite_core::Error`; substrate-specific causes become
   `Error::Substrate { .. }` if a new variant is needed — prefer reusing
   existing variants.
 
@@ -96,7 +96,7 @@ Semantics:
 - [ ] `cargo check`/`clippy -D warnings`/`fmt`/`deny`/`doc` green.
 - [ ] `cargo test` hermetic-green (no display required) — unit tests for
   detect table, AxSelector matching, bbox-diff, KeyArgs→enigo mapping.
-- [ ] `OXDIVE_TEST_DISPLAY=1 cargo test -- --ignored` passes under
+- [ ] `OXKITE_TEST_DISPLAY=1 cargo test -- --ignored` passes under
   `dbus-run-session xvfb-run` (CI job proves it): capture returns a
   frame; synthetic input event lands (verified via xdotool/xev or an
   xcap-observed change); AT-SPI resolves a known test app's widget.
