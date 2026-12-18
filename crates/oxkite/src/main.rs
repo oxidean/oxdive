@@ -76,17 +76,24 @@ fn main() {
         Some("doctor") => {
             std::process::exit(doctor::cmd(&args[1..]));
         }
+        Some("help") | Some("-h") | Some("--help") => {
+            print_help();
+        }
         _ => {
             // OXKITE_PROBE=1 — print the detected substrate capabilities and
             // exit. Manual debugging aid.
             if std::env::var_os("OXKITE_PROBE").is_some() {
                 use oxkite_core::computer::Computer;
                 let c = HostComputer::detect();
-                eprintln!("caps: {:?}", c.capabilities());
+                let caps = c.capabilities();
+                eprintln!("caps: {caps:?}");
                 #[cfg(target_os = "macos")]
                 eprintln!("grants: {:?}", c.probe());
                 eprintln!("pointer: {:?}", c.pointer_pos());
-                eprintln!("input-events leg: {}", c.input_events().is_some());
+                // capabilities() reports leg presence without starting
+                // the listener — input_events() would spawn the portal
+                // session (and its consent dialog) as a side effect.
+                eprintln!("input-events leg: {}", caps.global_hotkey);
                 return;
             }
             // Bare launch = the floating bar shell (WI-0004).
@@ -96,6 +103,41 @@ fn main() {
             }
         }
     }
+}
+
+/// `oxkite help` / `-h` / `--help` — the whole CLI surface in one
+/// place. Test-gated env vars live in `docs/test-plan.md` §4.
+fn print_help() {
+    println!(
+        "oxkite — cross-platform desktop agent (provider-agnostic SkyDive)\n\
+         \n\
+         usage: oxkite [command] [args]\n\
+         \n\
+         commands:\n\
+         \x20 (no args)          launch the floating bar (stays resident)\n\
+         \x20 run [flags] <task> headless session — `oxkite run --help`\n\
+         \x20 sessions list      list recent session journals\n\
+         \x20 sessions show <id> replay a session journal\n\
+         \x20 mcp-serve          MCP computer-tools server over stdio\n\
+         \x20                     [--review deny|elicit]\n\
+         \x20 doctor [--open]    capability/permission checklist;\n\
+         \x20                     --open follows remediation deep-links\n\
+         \x20 bar-probe          debug: bar shell ops on a real display\n\
+         \x20 overlay-probe      debug: overlay windows on a real display\n\
+         \x20 help               this text\n\
+         \n\
+         env:\n\
+         \x20 OXKITE_PROBE=1     print detected substrate caps, exit\n\
+         \x20 OXKITE_VOICE=1     enable voice in the bar\n\
+         \x20 OXKITE_PROVIDER / OXKITE_MODEL / OXKITE_BASE_URL / OXKITE_VISION\n\
+         \x20                   session defaults for bar-launched runs\n\
+         \x20 OXKITE_VOICE_ENGINE=whisper + OXKITE_VOICE_WHISPER_MODEL\n\
+         \x20                   local STT (needs a voice-local build)\n\
+         \x20 OXKITE_ACP_AGENT / OXKITE_ACP_AGENT_ARGS\n\
+         \x20                   override the acp:<name> agent binary\n\
+         \x20 testing env (OXKITE_TEST_DISPLAY, OXKITE_LIVE_*, …)\n\
+         \x20                   see docs/test-plan.md §4"
+    );
 }
 
 /// Pick the overlay backend for this host — X11 vs Wayland on Linux,
@@ -236,10 +278,12 @@ fn bar_probe() -> oxkite_core::Result<()> {
     }
 }
 
-/// `oxkite run --model M [--base-url U] [--vision] [--provider ID] <task>`
-/// — WI-6's minimal CLI. Flag parsing stays hand-rolled until the CLI
-/// surface is worth a real parser.
-fn cmd_run(args: &[String]) -> oxkite_core::Result<()> {
+/// `oxkite run` flag parsing — pure so tests pin the contract without
+/// a display. `Ok(None)` = `--help` printed usage. Quirks preserved
+/// from the hand-rolled loop: the LAST non-flag arg wins as the task,
+/// flags missing a value degrade silently, `--set k=json` falls back
+/// to a string when `v` isn't JSON.
+fn parse_run_args(args: &[String]) -> oxkite_core::Result<Option<(SessionCfg, String)>> {
     let mut cfg = SessionCfg {
         provider_id: "openai-compat".into(),
         model: None,
@@ -251,12 +295,14 @@ fn cmd_run(args: &[String]) -> oxkite_core::Result<()> {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => {
-                eprintln!(
+                println!(
                     "usage: oxkite run --model M [--base-url U] [--provider ID] \
                      [--vision] [--guide] [--set k=json] <task>\n  \
-                     --guide  guide mode — annotate and explain, never actuate"
+                     --guide  guide mode — annotate and explain, never actuate\n  \
+                     providers: openai-compat (default), acp:<name>, \
+                     devin-cloud, gui-model"
                 );
-                return Ok(());
+                return Ok(None);
             }
             "--provider" => {
                 cfg.provider_id = args.get(i + 1).cloned().unwrap_or_default();
@@ -320,7 +366,16 @@ fn cmd_run(args: &[String]) -> oxkite_core::Result<()> {
         }
     }
     let task = task.ok_or_else(|| oxkite_core::Error::Provider("no task given".into()))?;
+    Ok(Some((cfg, task)))
+}
 
+/// `oxkite run --model M [--base-url U] [--vision] [--provider ID] <task>`
+/// — WI-6's minimal CLI. Flag parsing stays hand-rolled until the CLI
+/// surface is worth a real parser.
+fn cmd_run(args: &[String]) -> oxkite_core::Result<()> {
+    let Some((cfg, task)) = parse_run_args(args)? else {
+        return Ok(());
+    };
     run_with_display(cfg, task)
 }
 
@@ -472,6 +527,19 @@ fn overlay_probe() -> oxkite_core::Result<()> {
 fn cmd_sessions(rest: &[String]) {
     let dir = memory::sessions_dir();
     match rest.first().map(String::as_str).unwrap_or("list") {
+        "-h" | "--help" | "help" => {
+            println!(
+                "usage: oxkite sessions [list|show <id>]\n\
+                 \n\
+                 \x20 list            list recent session journals (default)\n\
+                 \x20 show <id>       replay a session journal\n\
+                 \x20 journals live in the platform data dir:\n\
+                 \x20   linux   $XDG_DATA_HOME/oxkite/sessions or\n\
+                 \x20           ~/.local/share/oxkite/sessions\n\
+                 \x20   windows %LOCALAPPDATA%\\oxkite\\sessions\n\
+                 \x20   macos   ~/.local/share/oxkite/sessions"
+            );
+        }
         "list" => {
             for m in memory::list_sessions(&dir) {
                 println!(
@@ -569,6 +637,24 @@ pub fn run_session_with_sink(
     run_session_parts(cfg, task, overlay, sink, HostComputer::detect(), input)
 }
 
+/// Provider-id → adapter dispatch. Pure construction (no session
+/// started) so tests cover every arm without a runtime.
+fn build_provider(cfg: &SessionCfg) -> oxkite_core::Result<Box<dyn Provider>> {
+    Ok(match cfg.provider_id.as_str() {
+        "openai-compat" => Box::new(provider::compat::CompatProvider),
+        id if id == "acp" || id.starts_with("acp:") => {
+            Box::new(provider::acp::AcpProvider::new(cfg)?)
+        }
+        "devin-cloud" => Box::new(provider::devin_cloud::DevinCloudProvider),
+        "gui-model" => Box::new(provider::guimodel::GuiModelProvider),
+        other => {
+            return Err(oxkite_core::Error::Unsupported(format!(
+                "provider {other} not implemented"
+            )));
+        }
+    })
+}
+
 fn run_session_parts(
     cfg: SessionCfg,
     task: String,
@@ -582,19 +668,7 @@ fn run_session_parts(
         .build()
         .map_err(|e| oxkite_core::Error::Other(e.into()))?;
     rt.block_on(async move {
-        let provider: Box<dyn Provider> = match cfg.provider_id.as_str() {
-            "openai-compat" => Box::new(provider::compat::CompatProvider),
-            id if id == "acp" || id.starts_with("acp:") => {
-                Box::new(provider::acp::AcpProvider::new(&cfg)?)
-            }
-            "devin-cloud" => Box::new(provider::devin_cloud::DevinCloudProvider),
-            "gui-model" => Box::new(provider::guimodel::GuiModelProvider),
-            other => {
-                return Err(oxkite_core::Error::Unsupported(format!(
-                    "provider {other} not implemented"
-                )));
-            }
-        };
+        let provider = build_provider(&cfg)?;
         let vision = cfg
             .extra
             .get("vision")
@@ -630,4 +704,130 @@ fn run_session_parts(
         eprintln!("[done] {status:?}");
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn parse_defaults_and_task() {
+        let (cfg, task) = parse_run_args(&args(&["--model", "m1", "do the thing"]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(cfg.provider_id, "openai-compat");
+        assert_eq!(cfg.model.as_deref(), Some("m1"));
+        assert_eq!(task, "do the thing");
+        assert!(!cfg.extra.contains_key("vision"));
+        assert!(!cfg.extra.contains_key("mode"));
+    }
+
+    #[test]
+    fn parse_provider_base_url_vision_guide() {
+        let (cfg, task) = parse_run_args(&args(&[
+            "--provider",
+            "gui-model",
+            "--base-url",
+            "http://x/v1",
+            "--vision",
+            "--guide",
+            "t",
+        ]))
+        .unwrap()
+        .unwrap();
+        assert_eq!(cfg.provider_id, "gui-model");
+        assert_eq!(cfg.base_url.as_deref(), Some("http://x/v1"));
+        assert_eq!(cfg.extra["vision"], serde_json::json!(true));
+        assert_eq!(cfg.extra["mode"], serde_json::json!("guide"));
+        assert_eq!(task, "t");
+    }
+
+    #[test]
+    fn parse_set_json_and_string_fallback() {
+        let (cfg, _) = parse_run_args(&args(&[
+            "--set",
+            "poll_ms=250",
+            "--set",
+            "title=hello world",
+            "--set",
+            "flag=true",
+            "t",
+        ]))
+        .unwrap()
+        .unwrap();
+        assert_eq!(cfg.extra["poll_ms"], serde_json::json!(250));
+        assert_eq!(cfg.extra["title"], serde_json::json!("hello world"));
+        assert_eq!(cfg.extra["flag"], serde_json::json!(true));
+    }
+
+    #[test]
+    fn parse_repo_accumulates_and_org_sets() {
+        let (cfg, _) = parse_run_args(&args(&[
+            "--org", "org-1", "--repo", "a/b", "--repo", "c/d", "t",
+        ]))
+        .unwrap()
+        .unwrap();
+        assert_eq!(cfg.extra["org"], serde_json::json!("org-1"));
+        assert_eq!(cfg.extra["repos"], serde_json::json!(["a/b", "c/d"]));
+    }
+
+    #[test]
+    fn parse_last_positional_wins() {
+        let (_, task) = parse_run_args(&args(&["first", "second"]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(task, "second");
+    }
+
+    #[test]
+    fn parse_missing_task_errors() {
+        assert!(parse_run_args(&args(&["--model", "m"])).is_err());
+        assert!(parse_run_args(&args(&[])).is_err());
+    }
+
+    #[test]
+    fn parse_help_returns_none() {
+        assert!(parse_run_args(&args(&["--help"])).unwrap().is_none());
+        assert!(parse_run_args(&args(&["-h"])).unwrap().is_none());
+    }
+
+    #[test]
+    fn build_provider_covers_all_arms() {
+        for id in ["openai-compat", "devin-cloud", "gui-model"] {
+            let cfg = SessionCfg {
+                provider_id: id.into(),
+                ..Default::default()
+            };
+            assert!(build_provider(&cfg).is_ok(), "{id} must construct");
+        }
+        let cfg = SessionCfg {
+            provider_id: "acp:devin".into(),
+            ..Default::default()
+        };
+        assert!(build_provider(&cfg).is_ok(), "acp:<name> must construct");
+    }
+
+    #[test]
+    fn build_provider_unknown_and_bad_acp_error() {
+        let cfg = SessionCfg {
+            provider_id: "nope".into(),
+            ..Default::default()
+        };
+        let err = build_provider(&cfg).err().unwrap();
+        assert!(matches!(err, oxkite_core::Error::Unsupported(_)), "{err}");
+        assert!(err.to_string().contains("nope"));
+
+        // Bare `acp` has no registry name; `acp:nope` isn't registered.
+        for id in ["acp", "acp:nope"] {
+            let cfg = SessionCfg {
+                provider_id: id.into(),
+                ..Default::default()
+            };
+            assert!(build_provider(&cfg).is_err(), "{id} must fail");
+        }
+    }
 }

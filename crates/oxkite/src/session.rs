@@ -1373,6 +1373,219 @@ mod tests {
         assert_eq!(fake.journal().len(), 1);
     }
 
+    // ---- Event::Permission — provider-initiated review (ACP delegate path) ----
+
+    /// A provider permission request carrying a consequential action —
+    /// mirrors what `provider::acp::permission_events` surfaces, with a
+    /// real actuation action so an approval mints a gate grant.
+    fn permission_event() -> Event {
+        Event::Permission {
+            action: Box::new(click(50, 50, true)),
+            reason: "agent requests permission: Run ls".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn permission_approve_steers_proceed_and_mints_grant() {
+        // Approve → "approved — proceed" steer + gate grant for the
+        // action's class+app; a later consequential same-class action
+        // then runs without a second review.
+        let fake = FakeComputer::new();
+        fake.set_focused_app(Some("firefox"));
+        let overlay = FakeOverlay::new();
+        let (sess, j) = ScriptedSession::new(vec![vec![
+            permission_event(),
+            batch(vec![click(7, 7, true)]),
+            Event::Done {
+                summary: "d".into(),
+            },
+        ]]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            SessionInput::none(),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        let status = lo.run("delegate a task").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+
+        // Exactly one review — the permission request. The consequential
+        // batch auto-allowed on the minted (Pointer, firefox) grant.
+        let reviews = uj.reviews.lock().unwrap();
+        assert_eq!(reviews.len(), 1, "grant should skip re-review");
+        assert!(matches!(reviews[0].action, Action::LeftClick(_)));
+        drop(reviews);
+        let warns = uj.warns.lock().unwrap();
+        assert!(
+            warns
+                .iter()
+                .any(|w| w.contains("provider requests permission")),
+            "permission warn missing: {warns:?}"
+        );
+        assert!(
+            warns.iter().any(|w| w.contains("firefox")),
+            "focused-app warn missing: {warns:?}"
+        );
+        drop(warns);
+        assert!(
+            j.steers
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| s == "approved — proceed"),
+            "approval must steer the provider: {:?}",
+            j.steers.lock().unwrap()
+        );
+        // The batch click executed; the permission action itself is
+        // re-emitted by the provider post-approval, not run here.
+        assert_eq!(fake.journal().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn permission_deny_steers_denial() {
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (sess, j) = ScriptedSession::new(vec![vec![
+            permission_event(),
+            Event::Done {
+                summary: "d".into(),
+            },
+        ]]);
+        let (ui, uj) = ScriptedUi::denying();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput::none(),
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        let status = lo.run("delegate a task").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        assert_eq!(uj.reviews.lock().unwrap().len(), 1);
+        assert!(
+            uj.warns
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|w| w == "permission denied"),
+            "denial warn missing: {:?}",
+            uj.warns.lock().unwrap()
+        );
+        assert!(
+            j.steers
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| s == "permission denied by user"),
+            "denial must steer the provider: {:?}",
+            j.steers.lock().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn permission_held_during_takeover_replays_after_resume() {
+        // Activity pauses the loop; a Permission arriving while paused
+        // must queue behind held batches and replay in order on resume.
+        let fake = FakeComputer::new();
+        fake.set_focused_app(Some("firefox"));
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel(16);
+        // wave1 lands 50ms in — Activity (sent pre-run) pauses first;
+        // the batch's results prompt pops wave2 = [Done] mid-drain.
+        let (sess, j) = ScriptedSession::timed(vec![
+            (
+                50,
+                vec![batch(vec![click(1, 1, false)]), permission_event()],
+            ),
+            (
+                0,
+                vec![Event::Done {
+                    summary: "d".into(),
+                }],
+            ),
+        ]);
+        let (ui, uj) = ScriptedUi::approving();
+        let mut lo = SessionLoop::new(
+            fake.clone(),
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        tx.send(InputEvent::Activity).await.unwrap();
+        let status = lo.run("x").await.unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        let statuses = uj.statuses.lock().unwrap();
+        assert!(statuses.contains(&SessionStatus::Paused), "{statuses:?}");
+        let pause_at = statuses.iter().position(|s| *s == SessionStatus::Paused);
+        let listen_after = statuses
+            .iter()
+            .rposition(|s| *s == SessionStatus::Listening);
+        assert!(
+            pause_at.is_some_and(|p| listen_after.is_some_and(|l| l > p)),
+            "resume must follow pause, got {statuses:?}"
+        );
+        drop(statuses);
+        // Held items drained in order: batch executed, permission
+        // reviewed + steered.
+        assert_eq!(fake.journal().len(), 1);
+        assert_eq!(uj.reviews.lock().unwrap().len(), 1);
+        assert!(
+            j.steers
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| s == "approved — proceed"),
+            "held permission must replay its review: {:?}",
+            j.steers.lock().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn halt_chord_preempts_permission_review() {
+        // Same preemption contract as gate reviews: Esc×2 while a
+        // provider permission card is parked must halt the session.
+        let fake = FakeComputer::new();
+        let overlay = FakeOverlay::new();
+        let (tx, rx) = mpsc::channel(16);
+        let (sess, j) = ScriptedSession::new(vec![vec![permission_event()]]);
+        let (ui, _) = ScriptedUi::parking();
+        let mut lo = SessionLoop::new(
+            fake,
+            overlay,
+            Box::new(sess),
+            SessionInput {
+                events: Some(rx),
+                ..Default::default()
+            },
+            ui,
+            false,
+            SessionMode::Do,
+        )
+        .unwrap();
+        tx.send(InputEvent::Chord(1)).await.unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(5), lo.run("x"))
+            .await
+            .expect("halt chord must preempt a parked permission review")
+            .unwrap();
+        assert_eq!(status, SessionStatus::Done);
+        assert!(*j.cancelled.lock().unwrap(), "halt must cancel");
+    }
+
     // ---- WI-0007 S2 — guide-mode filter ----
 
     fn guide_loop(

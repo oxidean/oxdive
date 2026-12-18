@@ -7,7 +7,8 @@ Provider-agnostic by design: OpenAI, Devin, Hermes, and any OpenAI-compatible en
 Status: pre-release — all planned work items shipped; CI green on Linux,
 Windows, and macOS legs incl. scripted + live-model e2e. See
 [PLAN.md](PLAN.md), `docs/research/` for the feature-match target and
-architecture, and `docs/manual-testing.md` for the first-run checklist.
+architecture, `docs/test-plan.md` for the testing map, and
+`docs/manual-testing.md` for the first-run checklist.
 
 > Formerly **OxDive**. The rename changed the binary (`oxdive` → `oxkite`),
 > config dir (`~/.config/oxdive` → `~/.config/oxkite`), and every
