@@ -18,10 +18,15 @@ use crate::session::UiSink;
 /// Newest N sessions retained (`gc_sessions` on open).
 const KEEP_SESSIONS: usize = 50;
 
-/// Session journals — XDG data dir on Linux (`$XDG_DATA_HOME` or
-/// `~/.local/share`), `%LOCALAPPDATA%` on Windows, `~/.local/share` on
-/// macOS/other unix.
+/// Session journals — `$XDG_DATA_HOME` wins on every platform (it's
+/// also the test seam), then `%LOCALAPPDATA%` on Windows,
+/// `~/.local/share` on macOS/other unix.
 pub fn sessions_dir() -> PathBuf {
+    if let Ok(x) = std::env::var("XDG_DATA_HOME")
+        && !x.is_empty()
+    {
+        return Path::new(&x).join("oxkite/sessions");
+    }
     #[cfg(target_os = "windows")]
     {
         if let Ok(x) = std::env::var("LOCALAPPDATA")
@@ -34,11 +39,6 @@ pub fn sessions_dir() -> PathBuf {
         {
             return Path::new(&x).join("AppData/Local/oxkite/sessions");
         }
-    }
-    if let Ok(x) = std::env::var("XDG_DATA_HOME")
-        && !x.is_empty()
-    {
-        return Path::new(&x).join("oxkite/sessions");
     }
     std::env::var("HOME")
         .map(|h| Path::new(&h).join(".local/share/oxkite/sessions"))

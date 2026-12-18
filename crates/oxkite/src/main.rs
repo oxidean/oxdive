@@ -533,9 +533,9 @@ fn cmd_sessions(rest: &[String]) {
                  \n\
                  \x20 list            list recent session journals (default)\n\
                  \x20 show <id>       replay a session journal\n\
-                 \x20 journals live in the platform data dir:\n\
-                 \x20   linux   $XDG_DATA_HOME/oxkite/sessions or\n\
-                 \x20           ~/.local/share/oxkite/sessions\n\
+                 \x20 journals live in the platform data dir\n\
+                 \x20 ($XDG_DATA_HOME/oxkite/sessions overrides everywhere):\n\
+                 \x20   linux   ~/.local/share/oxkite/sessions\n\
                  \x20   windows %LOCALAPPDATA%\\oxkite\\sessions\n\
                  \x20   macos   ~/.local/share/oxkite/sessions"
             );
