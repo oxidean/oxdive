@@ -1,6 +1,12 @@
 // oxkite — cross-platform desktop agent (provider-agnostic SkyDive).
 // Wiring only: module map per `context/decisions/crate-topology.md`.
 
+// Windows GUI subsystem: launching oxkite.exe must not allocate a console
+// window alongside the GPUI bar/overlay. CLI invocations still inherit the
+// parent console's stdio handles, so `oxkite run|doctor|…` from a terminal
+// keeps printing. `not(test)` keeps `cargo test` binaries console-attached.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod computer;
 
 /// Host substrate type — `detect()` + `input_events()`/`pointer_pos()`
