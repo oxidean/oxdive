@@ -435,9 +435,21 @@ impl InputEvents for PortalInputEvents {
             .iter()
             .map(|c| (c.id, c.trigger.clone(), c.hold))
             .collect();
-        tokio::spawn(async move {
-            let r = portal_listen(shortcuts, tx).await;
-            if let Err(e) = r {
+        // Own runtime on a dedicated thread — every caller reaches
+        // listen() outside a Tokio context (probe, bar shell, session
+        // thread); an ambient tokio::spawn would panic there.
+        std::thread::spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => {
+                    tracing::warn!("portal hotkey runtime: {e}");
+                    return;
+                }
+            };
+            if let Err(e) = rt.block_on(portal_listen(shortcuts, tx)) {
                 tracing::warn!("portal hotkey ended: {e}");
             }
         });

@@ -25,23 +25,10 @@ impl XcapCapture {
 #[async_trait::async_trait]
 impl Capture for XcapCapture {
     fn displays(&self) -> Result<Vec<DisplayInfo>> {
-        super::super::xcap_displays().map(|ms| {
-            ms.into_iter()
-                .filter_map(|(i, m)| {
-                    Some(DisplayInfo {
-                        id: i,
-                        bounds: oxkite_core::action::Rect {
-                            x: m.x().ok()?,
-                            y: m.y().ok()?,
-                            w: m.width().ok()?,
-                            h: m.height().ok()?,
-                        },
-                        scale: m.scale_factor().unwrap_or(1.0),
-                        primary: m.is_primary().unwrap_or(false),
-                    })
-                })
-                .collect()
-        })
+        Ok(super::super::xcap_displays()?
+            .iter()
+            .filter_map(|(i, m)| super::super::monitor_display_info(*i, m))
+            .collect())
     }
 
     async fn frame(&self, display_id: u32) -> Result<Option<Frame>> {
@@ -53,10 +40,9 @@ impl Capture for XcapCapture {
             return Err(Error::Substrate(format!("no display {display_id}")));
         };
         // xcap capture blocks on X11 round-trips / portal I/O.
-        let img = tokio::task::spawn_blocking(move || monitor.capture_image())
+        let img = tokio::task::spawn_blocking(move || super::super::xcap_capture(&monitor))
             .await
-            .map_err(|e| Error::Substrate(format!("capture join: {e}")))?
-            .map_err(|e| Error::Substrate(format!("xcap capture: {e}")))?;
+            .map_err(|e| Error::Substrate(format!("capture join: {e}")))??;
         Ok(Some(Frame {
             display_id,
             width: img.width(),

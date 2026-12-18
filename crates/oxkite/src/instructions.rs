@@ -46,9 +46,22 @@ fn resolve_from(config_dir: Option<std::path::PathBuf>, cwd: &Path) -> String {
     }
 }
 
-/// `$XDG_CONFIG_HOME` or `~/.config` — the global instructions dir's
-/// parent (the file path itself appends `oxkite/instructions.md`).
+/// `$XDG_CONFIG_HOME` or `~/.config` on unix; `%APPDATA%` on Windows
+/// (the file path itself appends `oxkite/instructions.md`).
 fn home_config_dir() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(x) = std::env::var("APPDATA")
+            && !x.is_empty()
+        {
+            return Some(x.into());
+        }
+        if let Ok(x) = std::env::var("USERPROFILE")
+            && !x.is_empty()
+        {
+            return Some(Path::new(&x).join("AppData/Roaming"));
+        }
+    }
     if let Ok(x) = std::env::var("XDG_CONFIG_HOME")
         && !x.is_empty()
     {
