@@ -135,7 +135,10 @@ pub fn open_overlay(
             for t in open_tasks {
                 match t.await {
                     Ok(h) => windows.lock().unwrap().push(h.into()),
-                    Err(e) => tracing::warn!("overlay window open failed: {e}"),
+                    Err(e) => {
+                        eprintln!("oxkite: overlay window failed to open: {e:?}");
+                        tracing::warn!("overlay window open failed: {e:?}");
+                    }
                 }
             }
         })

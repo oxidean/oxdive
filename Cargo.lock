@@ -4888,7 +4888,7 @@ dependencies = [
 
 [[package]]
 name = "oxkite"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "agent-client-protocol",
  "agent-client-protocol-rmcp",

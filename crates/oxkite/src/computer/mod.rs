@@ -284,11 +284,33 @@ pub(crate) fn frame_data_url(f: &Frame) -> String {
     }
 }
 
+/// Contain xcap panics — its Wayland backend (libwayshot-xcap)
+/// *panics*, not Errs, on compositors lacking `zxdg_output_manager_v1`
+/// v3 (e.g. WSLg). The substrate contract is degrade-don't-panic, so
+/// every xcap call funnels through here. The default panic hook still
+/// prints to stderr — the tracing line exists so `RUST_LOG` shows the
+/// payload too.
+fn xcap_guard<T>(f: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => Some(v),
+        Err(p) => {
+            let msg = p
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| p.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            tracing::warn!("xcap call panicked (contained): {msg}");
+            None
+        }
+    }
+}
+
 /// All connected displays via xcap (cross-platform) as canonical
 /// `(index, Monitor)` pairs — the legs' raw enumeration.
 pub(crate) fn xcap_displays() -> Result<Vec<(u32, xcap::Monitor)>> {
-    let monitors =
-        xcap::Monitor::all().map_err(|e| Error::Substrate(format!("xcap monitors: {e}")))?;
+    let monitors = xcap_guard(xcap::Monitor::all)
+        .ok_or_else(|| Error::Substrate("xcap monitor enumeration panicked".into()))?
+        .map_err(|e| Error::Substrate(format!("xcap monitors: {e}")))?;
     Ok(monitors
         .into_iter()
         .enumerate()
@@ -296,25 +318,102 @@ pub(crate) fn xcap_displays() -> Result<Vec<(u32, xcap::Monitor)>> {
         .collect())
 }
 
-/// Displays as `DisplayInfo` for UI/session consumption — same
-/// enumeration the substrate's `Capture` legs report.
-pub fn displays() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
-    Ok(xcap_displays()?
-        .into_iter()
-        .filter_map(|(i, m)| {
-            Some(oxkite_core::computer::DisplayInfo {
-                id: i,
-                bounds: oxkite_core::action::Rect {
-                    x: m.x().ok()?,
-                    y: m.y().ok()?,
-                    w: m.width().ok()?,
-                    h: m.height().ok()?,
-                },
-                scale: m.scale_factor().unwrap_or(1.0),
-                primary: m.is_primary().unwrap_or(false),
-            })
+/// `Monitor` → `DisplayInfo` — the accessor calls (`scale_factor` on
+/// Wayland) hit the same libwayshot path, so they get the same
+/// containment: a panicking monitor is skipped, not fatal.
+pub(crate) fn monitor_display_info(
+    id: u32,
+    m: &xcap::Monitor,
+) -> Option<oxkite_core::computer::DisplayInfo> {
+    xcap_guard(|| {
+        Some(oxkite_core::computer::DisplayInfo {
+            id,
+            bounds: Rect {
+                x: m.x().ok()?,
+                y: m.y().ok()?,
+                w: m.width().ok()?,
+                h: m.height().ok()?,
+            },
+            scale: m.scale_factor().unwrap_or(1.0),
+            primary: m.is_primary().unwrap_or(false),
         })
+    })
+    .flatten()
+}
+
+/// `capture_image` — the Wayland screenshot path opens the same
+/// wayshot connection, so it gets the same containment.
+pub(crate) fn xcap_capture(monitor: &xcap::Monitor) -> Result<xcap::image::RgbaImage> {
+    xcap_guard(|| monitor.capture_image())
+        .ok_or_else(|| Error::Substrate("xcap capture panicked".into()))?
+        .map_err(|e| Error::Substrate(format!("xcap capture: {e}")))
+}
+
+/// Displays as `DisplayInfo` for UI/session consumption — same
+/// enumeration the substrate's `Capture` legs report. When xcap
+/// yields nothing on Linux (WSLg: xcb enumeration works but every
+/// accessor hits the wayshot path and panics), fall back to the X11
+/// root geometry so window placement still works — capture itself
+/// stays honestly degraded.
+pub fn displays() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
+    let infos = xcap_display_infos()?;
+    #[cfg(target_os = "linux")]
+    if infos.is_empty()
+        && let Some(d) = x11_root_display()
+    {
+        tracing::info!("xcap reported no usable displays; using X11 root geometry");
+        return Ok(vec![d]);
+    }
+    Ok(infos)
+}
+
+/// xcap enumeration → `DisplayInfo`s. On Linux an enumeration failure
+/// (including a panicking `Monitor::all`) degrades to an empty list so
+/// the X11-root fallback applies; elsewhere the error propagates.
+#[cfg(target_os = "linux")]
+fn xcap_display_infos() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
+    match xcap_displays() {
+        Ok(ms) => Ok(ms
+            .iter()
+            .filter_map(|(i, m)| monitor_display_info(*i, m))
+            .collect()),
+        Err(e) => {
+            tracing::warn!("xcap display enumeration failed: {e}");
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// xcap enumeration → `DisplayInfo`s.
+#[cfg(not(target_os = "linux"))]
+fn xcap_display_infos() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
+    Ok(xcap_displays()?
+        .iter()
+        .filter_map(|(i, m)| monitor_display_info(*i, m))
         .collect())
+}
+
+/// Last-resort display rect from the X11 root window — used only when
+/// xcap reports zero usable monitors. Scale is 1.0: X11 root geometry
+/// is already physical px.
+#[cfg(target_os = "linux")]
+fn x11_root_display() -> Option<oxkite_core::computer::DisplayInfo> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::ConnectionExt;
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let geom = conn.get_geometry(root).ok()?.reply().ok()?;
+    Some(oxkite_core::computer::DisplayInfo {
+        id: 0,
+        bounds: Rect {
+            x: 0,
+            y: 0,
+            w: geom.width as u32,
+            h: geom.height as u32,
+        },
+        scale: 1.0,
+        primary: true,
+    })
 }
 
 /// Resolve every `Target`/`Point` inside `action` and return a rewritten

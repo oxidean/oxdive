@@ -2,8 +2,8 @@
 //!
 //! A transcript journal, not resume: `MemorySink` tee-wraps the
 //! session's `UiSink` so every rendered line also lands in
-//! `~/.local/share/oxkite/sessions/<id>.jsonl`. Recall via
-//! `oxkite sessions list|show`.
+//! `<data-dir>/oxkite/sessions/<id>.jsonl` (platform dir per
+//! [`sessions_dir`]). Recall via `oxkite sessions list|show`.
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -18,16 +18,33 @@ use crate::session::UiSink;
 /// Newest N sessions retained (`gc_sessions` on open).
 const KEEP_SESSIONS: usize = 50;
 
-/// `~/.local/share/oxkite/sessions` — XDG data dir.
+/// Session journals — `$XDG_DATA_HOME` wins on every platform (it's
+/// also the test seam), then `%LOCALAPPDATA%` on Windows,
+/// `~/.local/share` on macOS/other unix.
 pub fn sessions_dir() -> PathBuf {
     if let Ok(x) = std::env::var("XDG_DATA_HOME")
         && !x.is_empty()
     {
         return Path::new(&x).join("oxkite/sessions");
     }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(x) = std::env::var("LOCALAPPDATA")
+            && !x.is_empty()
+        {
+            return Path::new(&x).join("oxkite/sessions");
+        }
+        if let Ok(x) = std::env::var("USERPROFILE")
+            && !x.is_empty()
+        {
+            return Path::new(&x).join("AppData/Local/oxkite/sessions");
+        }
+    }
     std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
         .map(|h| Path::new(&h).join(".local/share/oxkite/sessions"))
-        .unwrap_or_else(|_| PathBuf::from(".oxkite-sessions"))
+        .unwrap_or_else(|| PathBuf::from(".oxkite-sessions"))
 }
 
 /// Timestamp+nanos id — sortable, collision-immune, zero deps.

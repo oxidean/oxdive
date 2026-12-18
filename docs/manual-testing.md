@@ -78,6 +78,14 @@ oxkite                  # launches the floating bar, stays resident
 
 - No grants needed; unsigned exe trips SmartScreen → "More info → Run anyway"
 - Per-Monitor-V2 DPI awareness is on — pointer targets are physical pixels
+- **Build on Windows, or feed the shaders.** `gpui_renderer_d3d11` compiles
+  its HLSL with `fxc.exe`, which only exists on Windows. A `cargo xwin`
+  cross-build from Linux/macOS silently embeds *empty* shader blobs in debug
+  (and fails outright in release) — the binary runs but every window fails
+  with `bar window failed to open: Creating DirectX renderer … was built
+  without compiled shaders`. Either build natively (`cargo build --release`
+  on Windows finds the SDK's `fxc.exe`), or point `GPUI_SHADERS_DIR` at the
+  `.cso` files from a Windows build's `OUT_DIR` before cross-compiling.
 
 ## Voice (optional)
 

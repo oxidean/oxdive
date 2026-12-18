@@ -552,6 +552,22 @@ mod tests {
         eprintln!("first event: {first:?}");
     }
 
+    /// Handshake failure path — an agent command that can't spawn must
+    /// surface as `Err`, not hang or panic. The happy path stays
+    /// env-gated (`acp_live_smoke`).
+    #[tokio::test]
+    async fn start_fails_when_agent_command_missing() {
+        let cfg = cfg_with(json!({"acp.command": "/nonexistent/oxkite-test-agent"}));
+        let provider = AcpProvider::new(&cfg).unwrap();
+        let res =
+            tokio::time::timeout(std::time::Duration::from_secs(10), provider.start(cfg)).await;
+        match res {
+            Ok(Err(_)) => {}
+            Ok(Ok(_)) => panic!("a dead agent must not start a session"),
+            Err(_) => panic!("start() hung past 10s on an unspawnable agent"),
+        }
+    }
+
     #[test]
     fn unknown_update_maps_empty() {
         let update: SessionUpdate = serde_json::from_value(json!({

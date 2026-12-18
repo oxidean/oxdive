@@ -337,6 +337,18 @@ pub fn grants_missing_hint(g: &crate::computer::GrantStatus) -> Option<String> {
 
 /// `oxkite doctor [--open]` entry point.
 pub fn cmd(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!(
+            "usage: oxkite doctor [--open]\n\
+             \n\
+             \x20 probe the OS substrate (display, input, permissions,\n\
+             \x20 accessibility) and print a capability report\n\
+             \x20 --open     follow remediation deep-links for anything\n\
+             \x20            missing\n\
+             \x20 exit 0 when everything needed is granted, 1 otherwise"
+        );
+        return 0;
+    }
     let open = args.iter().any(|a| a == "--open");
     let report = render(&OsProbe);
     print!("{}", report.to_text());
@@ -363,6 +375,7 @@ pub fn open_report(report: &Report, opener: &dyn Opener) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oxkite_core::computer::ComputerCaps;
     use std::cell::RefCell;
 
     struct FakeProbe {
@@ -498,6 +511,75 @@ mod tests {
             rec.0.borrow().as_slice(),
             ["x-apple.systempreferences:test"]
         );
+    }
+
+    // ---- caps_rows — the real cap→row mapping every OS report uses ----
+
+    fn caps(all: bool) -> ComputerCaps {
+        ComputerCaps {
+            capture: all,
+            input_pointer: all,
+            input_keyboard: all,
+            ax: all,
+            overlay: all,
+            global_hotkey: all,
+        }
+    }
+
+    #[test]
+    fn caps_rows_all_ok() {
+        let rows = caps_rows(&caps(true));
+        assert_eq!(rows.len(), 6);
+        assert!(rows.iter().all(|r| r.state == RowState::Ok));
+        assert!(rows.iter().all(|r| r.remediation.is_none()));
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "screen capture",
+                "pointer input",
+                "keyboard input",
+                "accessibility tree",
+                "overlay annotations",
+                "global hotkeys",
+            ]
+        );
+    }
+
+    #[test]
+    fn caps_rows_missing_splits_critical_from_warn() {
+        let rows = caps_rows(&caps(false));
+        // capture + both input legs are critical → Missing;
+        // ax/overlay/hotkey degrade → Warn.
+        let by_name = |n: &str| rows.iter().find(|r| r.name == n).unwrap();
+        for n in ["screen capture", "pointer input", "keyboard input"] {
+            let r = by_name(n);
+            assert_eq!(r.state, RowState::Missing, "{n}");
+            assert!(r.critical, "{n} must be critical");
+            assert!(r.remediation.is_some(), "{n} needs a hint");
+        }
+        for n in [
+            "accessibility tree",
+            "overlay annotations",
+            "global hotkeys",
+        ] {
+            let r = by_name(n);
+            assert_eq!(r.state, RowState::Warn, "{n}");
+            assert!(!r.critical, "{n} must not be critical");
+        }
+    }
+
+    #[test]
+    fn caps_rows_partial_keeps_critical_count() {
+        // Only the AX leg missing — doctor must still exit 0.
+        let mut c = caps(true);
+        c.ax = false;
+        let report = Report {
+            rows: caps_rows(&c),
+            identity: "test".into(),
+        };
+        assert_eq!(report.critical_missing(), 0);
+        assert_eq!(report.exit_code(), 0);
     }
 
     #[test]

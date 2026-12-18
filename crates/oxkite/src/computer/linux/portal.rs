@@ -435,9 +435,21 @@ impl InputEvents for PortalInputEvents {
             .iter()
             .map(|c| (c.id, c.trigger.clone(), c.hold))
             .collect();
-        tokio::spawn(async move {
-            let r = portal_listen(shortcuts, tx).await;
-            if let Err(e) = r {
+        // Own runtime on a dedicated thread — every caller reaches
+        // listen() outside a Tokio context (probe, bar shell, session
+        // thread); an ambient tokio::spawn would panic there.
+        std::thread::spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => {
+                    tracing::warn!("portal hotkey runtime: {e}");
+                    return;
+                }
+            };
+            if let Err(e) = rt.block_on(portal_listen(shortcuts, tx)) {
                 tracing::warn!("portal hotkey ended: {e}");
             }
         });
@@ -482,8 +494,12 @@ async fn portal_listen(
         tokio::select! {
             ev = activated.next() => match ev {
                 Some(e) => {
-                    if let Ok(id) = e.shortcut_id().parse::<u32>() {
-                        let _ = tx.send(InputEvent::Chord(id)).await;
+                    if let Ok(id) = e.shortcut_id().parse::<u32>()
+                        // Receiver dropped (session end / re-listen) —
+                        // exit instead of leaking this thread + runtime.
+                        && tx.send(InputEvent::Chord(id)).await.is_err()
+                    {
+                        break;
                     }
                 }
                 None => break,
@@ -492,8 +508,9 @@ async fn portal_listen(
                 Some(e) => {
                     if let Ok(id) = e.shortcut_id().parse::<u32>()
                         && shortcuts.iter().any(|(cid, _, hold)| *cid == id && *hold)
+                        && tx.send(InputEvent::ChordRelease(id)).await.is_err()
                     {
-                        let _ = tx.send(InputEvent::ChordRelease(id)).await;
+                        break;
                     }
                 }
                 None => break,

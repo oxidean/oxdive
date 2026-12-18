@@ -11,3 +11,6 @@
 .DS_Store
 Thumbs.db
 .tools/
+
+# Session journals written to CWD when no platform data dir resolves
+.oxkite-sessions/

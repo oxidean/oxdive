@@ -238,7 +238,13 @@ impl Shell {
             Ok(h) => {
                 let _ = weak.update(cx, |s, _| s.window = Some(h.into()));
             }
-            Err(e) => tracing::warn!("bar window open failed: {e}"),
+            Err(e) => {
+                // stderr too — a resident app with no window and no
+                // message is a silent black hole (e.g. a Windows build
+                // missing compiled D3D11 shaders).
+                eprintln!("oxkite: bar window failed to open: {e:?}");
+                tracing::warn!("bar window open failed: {e:?}");
+            }
         })
         .detach();
     }
