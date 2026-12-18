@@ -42,7 +42,7 @@ impl Drop for TestHome {
     }
 }
 
-const SID: &str = "20261217000000000000001";
+const SID: &str = "20261217000000-000000001";
 
 /// One journal file in the exact `{ts,kind,text}` JSONL shape
 /// `MemorySink::line`/`footer` writes.
@@ -58,8 +58,10 @@ fn write_fixture(home: &TestHome) {
         serde_json::json!({"ts": 1, "kind": "header", "text": header.to_string()}),
         serde_json::json!({"ts": 2, "kind": "chunk", "text": "working on it"}),
         serde_json::json!({"ts": 3, "kind": "status", "text": "Acting"}),
-        serde_json::json!({"ts": 4, "kind": "status", "text": "Done"}),
-        serde_json::json!({"ts": 5, "kind": "footer", "ended_at": 6, "final_status": "Done"}),
+        serde_json::json!({"ts": 4, "kind": "warn", "text": "slow frame"}),
+        serde_json::json!({"ts": 5, "kind": "ask", "text": "approve click?"}),
+        serde_json::json!({"ts": 6, "kind": "status", "text": "Done"}),
+        serde_json::json!({"ts": 7, "kind": "footer", "ended_at": 8, "final_status": "Done"}),
     ];
     for l in lines {
         writeln!(f, "{l}").unwrap();

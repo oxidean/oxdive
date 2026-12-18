@@ -115,7 +115,7 @@ fn print_help() {
          \n\
          commands:\n\
          \x20 (no args)          launch the floating bar (stays resident)\n\
-         \x20 run [flags] <task> headless session — `oxkite run --help`\n\
+         \x20 run [flags] <task> run a session — `oxkite run --help`\n\
          \x20 sessions list      list recent session journals\n\
          \x20 sessions show <id> replay a session journal\n\
          \x20 mcp-serve          MCP computer-tools server over stdio\n\
@@ -133,6 +133,10 @@ fn print_help() {
          \x20                   session defaults for bar-launched runs\n\
          \x20 OXKITE_VOICE_ENGINE=whisper + OXKITE_VOICE_WHISPER_MODEL\n\
          \x20                   local STT (needs a voice-local build)\n\
+         \x20 OXKITE_VOICE_API_KEY_ENV / OXKITE_VOICE_STT_MODEL\n\
+         \x20                   remote-STT credential/model overrides\n\
+         \x20 DEVIN_API_KEY / DEVIN_ORG_ID\n\
+         \x20                   devin-cloud provider credentials\n\
          \x20 OXKITE_ACP_AGENT / OXKITE_ACP_AGENT_ARGS\n\
          \x20                   override the acp:<name> agent binary\n\
          \x20 testing env (OXKITE_TEST_DISPLAY, OXKITE_LIVE_*, …)\n\
@@ -297,8 +301,10 @@ fn parse_run_args(args: &[String]) -> oxkite_core::Result<Option<(SessionCfg, St
             "-h" | "--help" => {
                 println!(
                     "usage: oxkite run --model M [--base-url U] [--provider ID] \
-                     [--vision] [--guide] [--set k=json] <task>\n  \
-                     --guide  guide mode — annotate and explain, never actuate\n  \
+                     [--vision] [--guide] [--set k=json] [--org ID] \
+                     [--repo full/name] <task>\n  \
+                     --guide     guide mode — annotate and explain, never actuate\n  \
+                     --org/--repo  devin-cloud org id + repo pins (--repo repeats)\n  \
                      providers: openai-compat (default), acp:<name>, \
                      devin-cloud, gui-model"
                 );

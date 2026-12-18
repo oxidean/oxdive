@@ -71,6 +71,7 @@ fn home_config_dir() -> Option<std::path::PathBuf> {
     }
     std::env::var("HOME")
         .ok()
+        .filter(|h| !h.is_empty())
         .map(|h| Path::new(&h).join(".config"))
 }
 

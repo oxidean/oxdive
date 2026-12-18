@@ -41,8 +41,10 @@ pub fn sessions_dir() -> PathBuf {
         }
     }
     std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
         .map(|h| Path::new(&h).join(".local/share/oxkite/sessions"))
-        .unwrap_or_else(|_| PathBuf::from(".oxkite-sessions"))
+        .unwrap_or_else(|| PathBuf::from(".oxkite-sessions"))
 }
 
 /// Timestamp+nanos id — sortable, collision-immune, zero deps.

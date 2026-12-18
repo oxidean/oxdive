@@ -494,8 +494,12 @@ async fn portal_listen(
         tokio::select! {
             ev = activated.next() => match ev {
                 Some(e) => {
-                    if let Ok(id) = e.shortcut_id().parse::<u32>() {
-                        let _ = tx.send(InputEvent::Chord(id)).await;
+                    if let Ok(id) = e.shortcut_id().parse::<u32>()
+                        // Receiver dropped (session end / re-listen) —
+                        // exit instead of leaking this thread + runtime.
+                        && tx.send(InputEvent::Chord(id)).await.is_err()
+                    {
+                        break;
                     }
                 }
                 None => break,
@@ -504,8 +508,9 @@ async fn portal_listen(
                 Some(e) => {
                     if let Ok(id) = e.shortcut_id().parse::<u32>()
                         && shortcuts.iter().any(|(cid, _, hold)| *cid == id && *hold)
+                        && tx.send(InputEvent::ChordRelease(id)).await.is_err()
                     {
-                        let _ = tx.send(InputEvent::ChordRelease(id)).await;
+                        break;
                     }
                 }
                 None => break,

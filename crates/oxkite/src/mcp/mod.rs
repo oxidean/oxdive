@@ -452,7 +452,7 @@ pub fn cmd_serve(args: &[String]) -> oxkite_core::Result<()> {
                 i += 2;
             }
             "-h" | "--help" => {
-                eprintln!("usage: oxkite mcp-serve [--review deny|elicit]");
+                println!("usage: oxkite mcp-serve [--review deny|elicit]");
                 return Ok(());
             }
             _ => i += 1,

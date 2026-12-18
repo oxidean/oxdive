@@ -287,9 +287,22 @@ pub(crate) fn frame_data_url(f: &Frame) -> String {
 /// Contain xcap panics — its Wayland backend (libwayshot-xcap)
 /// *panics*, not Errs, on compositors lacking `zxdg_output_manager_v1`
 /// v3 (e.g. WSLg). The substrate contract is degrade-don't-panic, so
-/// every xcap call funnels through here.
+/// every xcap call funnels through here. The default panic hook still
+/// prints to stderr — the tracing line exists so `RUST_LOG` shows the
+/// payload too.
 fn xcap_guard<T>(f: impl FnOnce() -> T) -> Option<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(v) => Some(v),
+        Err(p) => {
+            let msg = p
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| p.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            tracing::warn!("xcap call panicked (contained): {msg}");
+            None
+        }
+    }
 }
 
 /// All connected displays via xcap (cross-platform) as canonical
@@ -343,17 +356,41 @@ pub(crate) fn xcap_capture(monitor: &xcap::Monitor) -> Result<xcap::image::RgbaI
 /// root geometry so window placement still works — capture itself
 /// stays honestly degraded.
 pub fn displays() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
-    let infos: Vec<_> = xcap_displays()?
-        .iter()
-        .filter_map(|(i, m)| monitor_display_info(*i, m))
-        .collect();
+    let infos = xcap_display_infos()?;
     #[cfg(target_os = "linux")]
     if infos.is_empty()
         && let Some(d) = x11_root_display()
     {
+        tracing::info!("xcap reported no usable displays; using X11 root geometry");
         return Ok(vec![d]);
     }
     Ok(infos)
+}
+
+/// xcap enumeration → `DisplayInfo`s. On Linux an enumeration failure
+/// (including a panicking `Monitor::all`) degrades to an empty list so
+/// the X11-root fallback applies; elsewhere the error propagates.
+#[cfg(target_os = "linux")]
+fn xcap_display_infos() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
+    match xcap_displays() {
+        Ok(ms) => Ok(ms
+            .iter()
+            .filter_map(|(i, m)| monitor_display_info(*i, m))
+            .collect()),
+        Err(e) => {
+            tracing::warn!("xcap display enumeration failed: {e}");
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// xcap enumeration → `DisplayInfo`s.
+#[cfg(not(target_os = "linux"))]
+fn xcap_display_infos() -> Result<Vec<oxkite_core::computer::DisplayInfo>> {
+    Ok(xcap_displays()?
+        .iter()
+        .filter_map(|(i, m)| monitor_display_info(*i, m))
+        .collect())
 }
 
 /// Last-resort display rect from the X11 root window — used only when
